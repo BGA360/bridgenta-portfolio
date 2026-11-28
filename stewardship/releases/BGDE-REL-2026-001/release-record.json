@@ -44,7 +44,7 @@
     }
   ],
   "createdAtUtc": "2026-11-28T12:39:27Z",
-  "updatedAtUtc": "2026-11-28T16:35:58Z",
+  "updatedAtUtc": "2026-11-28T18:11:57Z",
   "source": {
     "repository": "BGA360/bridgenta-portfolio",
     "featureBranch": "chore/bgde-ops-001f-pilot-lernen-meta",
@@ -137,7 +137,7 @@
     "privacyZeroStorageVerified": true,
     "legalPagesVerified": true,
     "consoleErrors": 0,
-    "verifiedAtUtc": "2026-11-28T16:22:46Z"
+    "verifiedAtUtc": "2026-11-28T18:11:57Z"
   },
   "rollback": {
     "previousReleaseId": "BGDE-005C-PROD-017",
@@ -150,7 +150,7 @@
     "Live production rollback restoration remains untested.",
     "Safari/WebKit and Firefox offline/reconnect Service Worker retirement residual risk (owner-accepted).",
     "Provisional legal decisions (DEC-06 email-only section 5 DDG contact; DEC-07 section 18 Abs. 2 MStV for /lernen/) pending external legal review.",
-    "Post-deployment live verification was HTTP-level without a fresh interactive live browser audit.",
+    "Post-deployment live verification used focused T1 HTTP checks and headless Chromium on / and /lernen/ (no live Safari/WebKit or Firefox retest; deployedAtUtc reflects owner completion confirmation timestamp).",
     "External CI runs and private BPGA workspace artifacts are not independently verified by the offline release-record validator."
   ],
   "finalDisposition": "RELEASE_ACCEPTED_WITH_LIMITATIONS"
