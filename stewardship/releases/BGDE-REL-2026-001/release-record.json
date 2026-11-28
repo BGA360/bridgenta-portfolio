@@ -1,0 +1,157 @@
+{
+  "schemaVersion": "bgde-release-record/1.0",
+  "recordTier": "PUBLIC_SAFE",
+  "releaseId": "BGDE-REL-2026-001",
+  "riskTier": "T1_EDITORIAL",
+  "releaseScope": "ORDINARY_ASTRO_WEBSITE",
+  "lifecycleState": "RELEASE_ACCEPTED_WITH_LIMITATIONS",
+  "stateHistory": [
+    {
+      "state": "DRAFT",
+      "timestampUtc": "2026-11-28T12:39:27Z",
+      "actor": "Frank Duru",
+      "note": "Owner authorized BGDE-OPS-001F Pilot Phase 1 (Candidate 1: /lernen/ meta description)."
+    },
+    {
+      "state": "VALIDATED",
+      "timestampUtc": "2026-11-28T12:44:50Z",
+      "actor": "GitHub Actions",
+      "note": "All required PR #367 CI checks passed on commit a413e5fb092b186193a3941fc02144cb2e562321."
+    },
+    {
+      "state": "STAGING_ACCEPTED",
+      "timestampUtc": "2026-11-28T15:31:59Z",
+      "actor": "Frank Duru",
+      "note": "Owner explicitly accepted BGDE-REL-2026-001 staging release following 111/111 SHA-256 snapshot verification and preserved HTTP 401 Basic Auth."
+    },
+    {
+      "state": "AUTHORIZED",
+      "timestampUtc": "2026-11-28T16:05:50Z",
+      "actor": "Frank Duru",
+      "note": "Owner issued AUTHORIZED_WITH_OBSERVATIONS bound to main commit a69ec77c0e67660184bd0efc0a86e8f9cca454d2 and packageRootSha256 bb8793fd7f429219a21c618f5f2108e83880080326294a355abb84443b2b8495 (procedural owner authorization; not formal BPGA RAG certification)."
+    },
+    {
+      "state": "DEPLOYED_PENDING_VERIFICATION",
+      "timestampUtc": "2026-11-28T16:22:46Z",
+      "actor": "Frank Duru",
+      "note": "Owner completed manual chrooted SFTP transfer; post-upload snapshot verified 115/115 SHA-256 and live HTTPS checks passed."
+    },
+    {
+      "state": "RELEASE_ACCEPTED_WITH_LIMITATIONS",
+      "timestampUtc": "2026-11-28T16:35:58Z",
+      "actor": "Frank Duru",
+      "note": "Owner confirmed final acceptance RELEASE_ACCEPTED_WITH_LIMITATIONS bound to commit a69ec77c0e67660184bd0efc0a86e8f9cca454d2 and packageRootSha256 bb8793fd7f429219a21c618f5f2108e83880080326294a355abb84443b2b8495 (not formal BPGA RAG authorization or certification)."
+    }
+  ],
+  "createdAtUtc": "2026-11-28T12:39:27Z",
+  "updatedAtUtc": "2026-11-28T16:35:58Z",
+  "source": {
+    "repository": "BGA360/bridgenta-portfolio",
+    "featureBranch": "chore/bgde-ops-001f-pilot-lernen-meta",
+    "featureHeadSha": "a413e5fb092b186193a3941fc02144cb2e562321",
+    "pullRequestNumber": 367,
+    "mainSquashSha": "a69ec77c0e67660184bd0efc0a86e8f9cca454d2",
+    "featureTreeSha": "80a491f6b9deecd8a96e7efa3251ba796d2becbd",
+    "mainTreeSha": "80a491f6b9deecd8a96e7efa3251ba796d2becbd",
+    "sourceTreeEquivalent": true,
+    "reStagedAfterMerge": false
+  },
+  "governance": {
+    "applicableFrameworks": ["BGCF", "BECC", "PRAG", "M5"],
+    "requiresFormalBpgaRag": false,
+    "bpgaCertified": false,
+    "bpgaRefs": {
+      "pragWorkflowRunUrl": "https://github.com/BGA360/bridgenta-portfolio/actions/runs/46160772155",
+      "errId": null,
+      "ragId": null,
+      "ragDecision": null,
+      "bundleId": null
+    },
+    "reviewSignOff": {
+      "author": "BGA360",
+      "approver": "Bridmation",
+      "reviewIndependence": "NON_INDEPENDENT_OWNER_SIGNOFF",
+      "approvedCommitSha": "a413e5fb092b186193a3941fc02144cb2e562321",
+      "protectMainBypassed": false
+    }
+  },
+  "ciVerification": {
+    "deployWorkflowRunUrl": "https://github.com/BGA360/bridgenta-portfolio/actions/runs/46161111822",
+    "requiredChecks": {
+      "build": "PASS",
+      "pragValidationGate": "PASS",
+      "postgresCi": "PASS",
+      "failureRecoveryCi": "PASS"
+    },
+    "auxiliaryChecks": {
+      "m5Shadow": "PASS",
+      "m5Retain": "PASS",
+      "githubPagesDeploy": "SKIPPED"
+    }
+  },
+  "staging": {
+    "targetUrl": "https://bridgenta.com",
+    "stratoDirectory": "/bga/staging",
+    "basicAuthPreserved": true,
+    "stagingManifestSha256": "81baf3812fdf493abd2fb4727997da0d9a746d496b6852749828e2eb951dbb45",
+    "stagingPackageRootSha256": "a397ac0e81fd74955de052dbf0f31f7ac4cf4dea2d878f6b8b4f4ad588c57c5a",
+    "postUploadSnapshotVerified": true,
+    "acceptedBy": "Frank Duru",
+    "acceptedAtUtc": "2026-11-28T15:31:59Z"
+  },
+  "productionArtifact": {
+    "targetUrl": "https://bridgenta.de",
+    "stratoDirectory": "/bga/production_de",
+    "packagerScript": "tooling/package_strato_production.mjs",
+    "swRetirementProfile": "transition-retirement-enabled",
+    "fileCount": 115,
+    "totalBytes": 7613361,
+    "integrityProofType": "SHA256_HASH_MANIFEST",
+    "manifestSha256": "da7a9ae6f5af86c553dd68a2829a3d2fcfb15e505d49b1019d1bc23c8e95de03",
+    "packageRootSha256": "bb8793fd7f429219a21c618f5f2108e83880080326294a355abb84443b2b8495",
+    "verifyOnlyPassed": true,
+    "cryptographicSignature": null
+  },
+  "ownerAuthorization": {
+    "decision": "AUTHORIZED_WITH_OBSERVATIONS",
+    "authorizedBy": "Frank Duru",
+    "authorizedAtUtc": "2026-11-28T16:05:50Z",
+    "approvedPackageRootSha256": "bb8793fd7f429219a21c618f5f2108e83880080326294a355abb84443b2b8495",
+    "dnsSslEmailChangesAuthorized": false,
+    "satisfiesFormalBpgaRag": false,
+    "conditions": [
+      "Fresh pre-deploy production backup must verify 115/115 SHA-256 against BGDE-005C-PROD-017 prior to SFTP transfer.",
+      "Owner-operated manual chrooted SFTP transfer only; no DNS, SSL, or email modifications."
+    ]
+  },
+  "productionDeployment": {
+    "transferMethod": "OWNER_MANUAL_SFTP_CHROOTED",
+    "deployedAtUtc": "2026-11-28T16:22:46Z",
+    "postUploadSnapshotVerified": true,
+    "matchedFiles": 115,
+    "missingOrUnexpectedFiles": 0
+  },
+  "postDeploymentVerification": {
+    "verificationScope": "FOCUSED_T1",
+    "canonicalRedirectsVerified": true,
+    "privacyZeroStorageVerified": true,
+    "legalPagesVerified": true,
+    "consoleErrors": 0,
+    "verifiedAtUtc": "2026-11-28T16:22:46Z"
+  },
+  "rollback": {
+    "previousReleaseId": "BGDE-005C-PROD-017",
+    "previousPackageRootSha256": "0878e8fb212c413e8230cc0a7a4bcb62172fd27b146895fc7bc05db2295ff2eb",
+    "archiveReferenceId": "ARCHIVE-BGDE-005C-PROD-017",
+    "preDeploySnapshotVerified": true
+  },
+  "rollbackExecution": null,
+  "residualRisksAndLimitations": [
+    "Live production rollback restoration remains untested.",
+    "Safari/WebKit and Firefox offline/reconnect Service Worker retirement residual risk (owner-accepted).",
+    "Provisional legal decisions (DEC-06 email-only section 5 DDG contact; DEC-07 section 18 Abs. 2 MStV for /lernen/) pending external legal review.",
+    "Post-deployment live verification was HTTP-level without a fresh interactive live browser audit.",
+    "External CI runs and private BPGA workspace artifacts are not independently verified by the offline release-record validator."
+  ],
+  "finalDisposition": "RELEASE_ACCEPTED_WITH_LIMITATIONS"
+}
