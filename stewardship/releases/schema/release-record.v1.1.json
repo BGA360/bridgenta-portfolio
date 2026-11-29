@@ -502,7 +502,10 @@
         },
         "omittedCheckpoint": {
           "type": "string",
-          "minLength": 1
+          "enum": [
+            "P3A_OWNER_AUTHORIZATION_RECORD",
+            "P3A_AND_P3B_PRE_VERIFICATION_RECORDS"
+          ]
         },
         "reasonForOmission": {
           "type": "string",

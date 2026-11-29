@@ -55,6 +55,17 @@ const INDEPENDENT_EXACT_SOURCE_KINDS = new Set(['GIT_COMMIT', 'CI_RUN', 'SERVER_
 const SNAPSHOT_SOURCE_KINDS = new Set(['LOCAL_SNAPSHOT_DIR_CREATED', 'LOCAL_SNAPSHOT_FILE_WRITTEN']);
 const VALID_CHRONOLOGY_CLAIMS = new Set(['PROVEN_PRECEDENCE', 'ATTESTED_PRECEDENCE']);
 const VALID_PRIOR_STATES = new Set(['DRAFT', 'VALIDATED', 'STAGING_ACCEPTED', 'AUTHORIZED']);
+const VALID_OMITTED_CHECKPOINTS = new Set([
+  'P3A_OWNER_AUTHORIZATION_RECORD',
+  'P3A_AND_P3B_PRE_VERIFICATION_RECORDS',
+]);
+const LIFECYCLE_ORDER = {
+  DRAFT: 0,
+  VALIDATED: 1,
+  STAGING_ACCEPTED: 2,
+  AUTHORIZED: 3,
+  DEPLOYED_PENDING_VERIFICATION: 4,
+};
 
 export const LIFECYCLE_STATES = new Set([
   'DRAFT',
@@ -373,18 +384,27 @@ function validateTimestampEvidence(te, fieldPath, role, record, addError, warnin
     if (eb && eb.sourceKind === 'OWNER_ATTESTATION') {
       addError('ERR_INVALID_BOUNDARY_BASIS', `${fieldPath}.endBasis.sourceKind`, 'STRICT_EVIDENCE_BOUNDARY cannot rely on OWNER_ATTESTATION.');
     }
-    // Mandatory Safeguard 1: Conservative snapshot boundary classification.
-    // Local snapshot timestamps do not independently bound when an owner made an authorization decision.
-    if (role === 'authorization' && ((sb && SNAPSHOT_SOURCE_KINDS.has(sb.sourceKind)) || (eb && SNAPSHOT_SOURCE_KINDS.has(eb.sourceKind)))) {
-      addError('ERR_CONSERVATIVE_SNAPSHOT_BOUNDARY', fieldPath, 'Local snapshot timestamps cannot establish a STRICT_EVIDENCE_BOUNDARY for owner authorization; use APPROXIMATE_INFERRED_WINDOW.');
+    // Mandatory Safeguard 1 (F3): Conservative snapshot boundary classification.
+    // Local workstation snapshot timestamps observe backup downloads, not independently verified
+    // authorization or SFTP upload boundaries; they must use APPROXIMATE_INFERRED_WINDOW and cannot
+    // establish STRICT_EVIDENCE_BOUNDARY / PROVEN_PRECEDENCE.
+    const usesSnapshotBasis =
+      (sb && SNAPSHOT_SOURCE_KINDS.has(sb.sourceKind)) ||
+      (eb && SNAPSHOT_SOURCE_KINDS.has(eb.sourceKind));
+    if (usesSnapshotBasis) {
+      addError(
+        'ERR_CONSERVATIVE_SNAPSHOT_BOUNDARY',
+        fieldPath,
+        `Local snapshot timestamps (${role}) cannot establish a STRICT_EVIDENCE_BOUNDARY or PROVEN_PRECEDENCE; use APPROXIMATE_INFERRED_WINDOW.`
+      );
     } else if (
       startMs !== null &&
       endMs !== null &&
       startMs < endMs &&
       sb &&
       eb &&
-      sb.sourceKind !== 'OWNER_ATTESTATION' &&
-      eb.sourceKind !== 'OWNER_ATTESTATION'
+      INDEPENDENT_EXACT_SOURCE_KINDS.has(sb.sourceKind) &&
+      INDEPENDENT_EXACT_SOURCE_KINDS.has(eb.sourceKind)
     ) {
       strictIndependent = true;
     }
@@ -1129,9 +1149,37 @@ export function verifyReleaseRecord(record, options = {}) {
           addError,
           warnings
         );
-        if (oa.authorizedAtUtc !== null && authTime && authTime.exactMs !== null && parseUtcMs(oa.authorizedAtUtc) !== authTime.exactMs) {
-          addError('ERR_TIMESTAMP_CONSISTENCY', 'ownerAuthorization.authorizedAtUtc', 'authorizedAtUtc disagrees with authorizationTimeEvidence.exactUtc.');
+        // F2: Enforce bidirectional exact/evidence timestamp consistency
+        if (authTime) {
+          const topNull = oa.authorizedAtUtc === null || oa.authorizedAtUtc === undefined;
+          const evNull = authTime.exactMs === null;
+          if (!topNull && evNull) {
+            addError(
+              'ERR_TIMESTAMP_CONSISTENCY',
+              'ownerAuthorization.authorizedAtUtc',
+              'authorizedAtUtc must be null when authorizationTimeEvidence.exactUtc is null.'
+            );
+          } else if (topNull && !evNull) {
+            addError(
+              'ERR_TIMESTAMP_CONSISTENCY',
+              'ownerAuthorization.authorizedAtUtc',
+              'authorizedAtUtc must match non-null authorizationTimeEvidence.exactUtc.'
+            );
+          } else if (!topNull && !evNull && parseUtcMs(oa.authorizedAtUtc) !== authTime.exactMs) {
+            addError(
+              'ERR_TIMESTAMP_CONSISTENCY',
+              'ownerAuthorization.authorizedAtUtc',
+              'authorizedAtUtc disagrees with authorizationTimeEvidence.exactUtc.'
+            );
+          }
         }
+      } else if (hasReconciliation) {
+        // F1: Retrospective records must supply explicit authorizationTimeEvidence even if authorizedAtUtc is non-null
+        addError(
+          'ERR_TIMESTAMP_EVIDENCE',
+          'ownerAuthorization.authorizationTimeEvidence',
+          'Retrospectively reconciled records require explicit authorizationTimeEvidence for exact and bounded timestamps.'
+        );
       } else if (typeof oa.authorizedAtUtc === 'string') {
         const ms = parseUtcMs(oa.authorizedAtUtc);
         if (ms !== null) {
@@ -1159,9 +1207,37 @@ export function verifyReleaseRecord(record, options = {}) {
           addError,
           warnings
         );
-        if (pd.deployedAtUtc !== null && deployTime && deployTime.exactMs !== null && parseUtcMs(pd.deployedAtUtc) !== deployTime.exactMs) {
-          addError('ERR_TIMESTAMP_CONSISTENCY', 'productionDeployment.deployedAtUtc', 'deployedAtUtc disagrees with deploymentTimeEvidence.exactUtc.');
+        // F2: Enforce bidirectional exact/evidence timestamp consistency
+        if (deployTime) {
+          const topNull = pd.deployedAtUtc === null || pd.deployedAtUtc === undefined;
+          const evNull = deployTime.exactMs === null;
+          if (!topNull && evNull) {
+            addError(
+              'ERR_TIMESTAMP_CONSISTENCY',
+              'productionDeployment.deployedAtUtc',
+              'deployedAtUtc must be null when deploymentTimeEvidence.exactUtc is null.'
+            );
+          } else if (topNull && !evNull) {
+            addError(
+              'ERR_TIMESTAMP_CONSISTENCY',
+              'productionDeployment.deployedAtUtc',
+              'deployedAtUtc must match non-null deploymentTimeEvidence.exactUtc.'
+            );
+          } else if (!topNull && !evNull && parseUtcMs(pd.deployedAtUtc) !== deployTime.exactMs) {
+            addError(
+              'ERR_TIMESTAMP_CONSISTENCY',
+              'productionDeployment.deployedAtUtc',
+              'deployedAtUtc disagrees with deploymentTimeEvidence.exactUtc.'
+            );
+          }
         }
+      } else if (hasReconciliation) {
+        // F1: Retrospective records must supply explicit deploymentTimeEvidence even if deployedAtUtc is non-null
+        addError(
+          'ERR_TIMESTAMP_EVIDENCE',
+          'productionDeployment.deploymentTimeEvidence',
+          'Retrospectively reconciled records require explicit deploymentTimeEvidence for exact and bounded timestamps.'
+        );
       } else if (typeof pd.deployedAtUtc === 'string') {
         const ms = parseUtcMs(pd.deployedAtUtc);
         if (ms !== null) {
@@ -1185,8 +1261,12 @@ export function verifyReleaseRecord(record, options = {}) {
         if (rec.reconciliationType !== 'RETROSPECTIVE_CHECKPOINT_RECOVERY') {
           addError('ERR_RECONCILIATION', 'reconciliation.reconciliationType', 'reconciliationType must be RETROSPECTIVE_CHECKPOINT_RECOVERY.');
         }
-        if (typeof rec.omittedCheckpoint !== 'string' || rec.omittedCheckpoint.trim().length === 0) {
-          addError('ERR_RECONCILIATION', 'reconciliation.omittedCheckpoint', 'omittedCheckpoint is required.');
+        if (!VALID_OMITTED_CHECKPOINTS.has(rec.omittedCheckpoint)) {
+          addError(
+            'ERR_RECONCILIATION',
+            'reconciliation.omittedCheckpoint',
+            `Unsupported omittedCheckpoint "${rec.omittedCheckpoint}". Must be one of: ${[...VALID_OMITTED_CHECKPOINTS].join(', ')}.`
+          );
         }
         if (typeof rec.reasonForOmission !== 'string' || rec.reasonForOmission.trim().length < 10) {
           addError('ERR_RECONCILIATION', 'reconciliation.reasonForOmission', 'reasonForOmission must be at least 10 characters.');
@@ -1221,18 +1301,25 @@ export function verifyReleaseRecord(record, options = {}) {
           }
         }
 
-        // Retrospective lifecycle entry labeling check
+        // F4: Retrospective lifecycle entry labeling check (covers both AUTHORIZED and DEPLOYED_PENDING_VERIFICATION)
         if (Array.isArray(record.stateHistory)) {
-          const authEntries = record.stateHistory.filter((e) => e && e.state === 'AUTHORIZED');
-          if (
-            rec.omittedCheckpoint === 'P3A_OWNER_AUTHORIZATION_RECORD' &&
-            authEntries.some((e) => e.isRetrospectiveRecord !== true)
-          ) {
-            addError(
-              'ERR_RETROSPECTIVE_MISLABELING',
-              'stateHistory',
-              'Retrospective AUTHORIZED stateHistory entry must declare isRetrospectiveRecord=true when P3A_OWNER_AUTHORIZATION_RECORD was omitted.'
-            );
+          const priorRank = LIFECYCLE_ORDER[rec.preservedPriorRecordState] ?? 2;
+          for (let idx = 0; idx < record.stateHistory.length; idx++) {
+            const entry = record.stateHistory[idx];
+            if (!entry) continue;
+            const entryRank = LIFECYCLE_ORDER[entry.state];
+            if (
+              (entry.state === 'AUTHORIZED' || entry.state === 'DEPLOYED_PENDING_VERIFICATION') &&
+              typeof entryRank === 'number' &&
+              entryRank > priorRank &&
+              entry.isRetrospectiveRecord !== true
+            ) {
+              addError(
+                'ERR_RETROSPECTIVE_MISLABELING',
+                `stateHistory[${idx}]`,
+                `Retrospective ${entry.state} stateHistory entry (after preservedPriorRecordState=${rec.preservedPriorRecordState}) must declare isRetrospectiveRecord=true.`
+              );
+            }
           }
         }
 
@@ -1323,7 +1410,7 @@ export function verifyReleaseRecord(record, options = {}) {
     }
   }
 
-  // 15. Mandatory Safeguard 3: Prospective Pre-Upload Authorization Checkpoint
+  // 15. Mandatory Safeguard 3 (F5): Prospective Pre-Upload Authorization Checkpoint
   if (requirePreUploadGate) {
     if (state !== 'AUTHORIZED') {
       addError(
@@ -1345,6 +1432,33 @@ export function verifyReleaseRecord(record, options = {}) {
         'productionArtifact',
         'Pre-upload authorization gate requires --manifest cross-verification with manifestCheck=VERIFIED.'
       );
+    }
+    if (!gitDir || externalEvidence.gitTreeCheck !== 'VERIFIED') {
+      addError(
+        'ERR_PRE_UPLOAD_GATE',
+        'source',
+        'Pre-upload authorization gate requires --git-dir cross-verification with gitTreeCheck=VERIFIED.'
+      );
+    }
+    if (manifestPath && fs.existsSync(manifestPath)) {
+      try {
+        const parsedManifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+        const manifestCommit = parsedManifest?.source?.currentCommit;
+        if (
+          typeof manifestCommit === 'string' &&
+          GIT_SHA_RE.test(manifestCommit) &&
+          record.source?.mainSquashSha &&
+          manifestCommit !== record.source.mainSquashSha
+        ) {
+          addError(
+            'ERR_PRE_UPLOAD_GATE',
+            'source.mainSquashSha',
+            `Manifest source commit (${manifestCommit}) does not match record source.mainSquashSha (${record.source.mainSquashSha}).`
+          );
+        }
+      } catch {
+        // Parse errors already captured in manifestCheck
+      }
     }
   }
 
