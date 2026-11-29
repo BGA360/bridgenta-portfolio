@@ -603,3 +603,325 @@ test('BGDE-OPS-001C Canonical Release Record Validator Suite', async (t) => {
     assert.ok(resItem.errors.some((e) => e.code === 'ERR_UNKNOWN_PROPERTY' && e.field === 'stateHistory[0].unexpectedKey'));
   });
 });
+
+// ============================================================================
+// BGDE-OPS-002 — Synthetic v1.1 Retrospective Reconciliation & Chronology Suite
+// (All records below are deterministic synthetic fixtures, not historical logs)
+// ============================================================================
+
+function makeSyntheticV11DeployedRecord(overrides = {}) {
+  const base = Object.assign(makeAuthorizedRecord(), {
+    schemaVersion: 'bgde-release-record/1.1',
+    releaseId: 'BGDE-REL-2099-001',
+    lifecycleState: 'DEPLOYED_PENDING_VERIFICATION',
+    updatedAtUtc: '2026-11-29T07:20:00Z',
+  });
+  base.stateHistory = [
+    { state: 'DRAFT', timestampUtc: '2026-11-29T05:40:00Z', actor: 'Synthetic Release Bot' },
+    { state: 'VALIDATED', timestampUtc: '2026-11-29T05:45:00Z', actor: 'Synthetic Release Bot' },
+    { state: 'STAGING_ACCEPTED', timestampUtc: '2026-11-29T06:20:00Z', actor: 'Frank Duru' },
+    {
+      state: 'AUTHORIZED',
+      timestampUtc: '2026-11-29T07:20:00Z',
+      actor: 'Frank Duru',
+      isRetrospectiveRecord: true,
+      note: 'Synthetic retrospective AUTHORIZED entry.',
+    },
+    {
+      state: 'DEPLOYED_PENDING_VERIFICATION',
+      timestampUtc: '2026-11-29T07:20:00Z',
+      actor: 'Frank Duru',
+      isRetrospectiveRecord: true,
+      note: 'Synthetic retrospective DEPLOYED_PENDING_VERIFICATION entry.',
+    },
+  ];
+  base.ownerAuthorization = {
+    decision: 'AUTHORIZED_WITH_OBSERVATIONS',
+    authorizedBy: 'Frank Duru',
+    authorizedAtUtc: null,
+    authorizationTimeEvidence: {
+      precision: 'APPROXIMATE_INFERRED_WINDOW',
+      exactUtc: null,
+      windowStartUtc: '2026-11-29T06:40:00Z',
+      windowEndUtc: '2026-11-29T07:04:00Z',
+      startBasis: { sourceKind: 'PRIOR_RECORD_UTC', reference: 'Synthetic P2 backup check completion.' },
+      endBasis: { sourceKind: 'LOCAL_SNAPSHOT_FILE_WRITTEN', reference: 'Synthetic post-deploy snapshot completion.' },
+      recordCreatedUtc: '2026-11-29T07:20:00Z',
+      reconciliationRecordedUtc: '2026-11-29T07:20:00Z',
+    },
+    approvedPackageRootSha256: base.productionArtifact.packageRootSha256,
+    dnsSslEmailChangesAuthorized: false,
+    satisfiesFormalBpgaRag: false,
+    conditions: ['Live rollback untested (synthetic fixture).'],
+  };
+  base.productionDeployment = {
+    transferMethod: 'OWNER_MANUAL_SFTP_CHROOTED',
+    deployedAtUtc: null,
+    deploymentTimeEvidence: {
+      precision: 'STRICT_EVIDENCE_BOUNDARY',
+      exactUtc: null,
+      windowStartUtc: '2026-11-29T06:39:00Z',
+      windowEndUtc: '2026-11-29T07:04:00Z',
+      startBasis: { sourceKind: 'LOCAL_SNAPSHOT_FILE_WRITTEN', reference: 'Synthetic pre-deploy snapshot baseline match.' },
+      endBasis: { sourceKind: 'LOCAL_SNAPSHOT_FILE_WRITTEN', reference: 'Synthetic post-deploy snapshot artifact match.' },
+      recordCreatedUtc: '2026-11-29T07:20:00Z',
+      reconciliationRecordedUtc: '2026-11-29T07:20:00Z',
+    },
+    postUploadSnapshotVerified: true,
+    matchedFiles: 115,
+    missingOrUnexpectedFiles: 0,
+  };
+  base.reconciliation = {
+    reconciliationType: 'RETROSPECTIVE_CHECKPOINT_RECOVERY',
+    omittedCheckpoint: 'P3A_OWNER_AUTHORIZATION_RECORD',
+    reasonForOmission: 'Synthetic fixture: P3A authorization record was omitted before FileZilla upload.',
+    reconciledBy: 'Frank Duru',
+    reconciledAtUtc: '2026-11-29T07:20:00Z',
+    chronologyClaim: {
+      claimedClassification: 'ATTESTED_PRECEDENCE',
+      ownerAttestedPrecedence: true,
+      attestedBy: 'Frank Duru',
+      attestationBasis: 'Synthetic owner attestation that authorization preceded upload.',
+    },
+    authorizationEvidenceRef: 'Synthetic owner authorization confirmation bound to package-root digest.',
+    preservedPriorRecordState: 'STAGING_ACCEPTED',
+    bypassGuardAcknowledged: true,
+  };
+  base.residualRisksAndLimitations = [
+    'Synthetic retrospective reconciliation: P3A authorization checkpoint was omitted; chronology is ATTESTED_PRECEDENCE.',
+  ];
+  return { ...base, ...overrides };
+}
+
+test('BGDE-OPS-002 Release Record v1.1 Retrospective Reconciliation & Chronology Suite', async (t) => {
+  await t.test('25. Normal v1.1 release with valid exact event timestamps passes with PROVEN_PRECEDENCE', () => {
+    const rec = Object.assign(makeAcceptedRecord(), {
+      schemaVersion: 'bgde-release-record/1.1',
+      releaseId: 'BGDE-REL-2099-002',
+      reconciliation: null,
+    });
+    rec.ownerAuthorization.authorizedAtUtc = '2026-11-28T12:30:00Z';
+    rec.productionDeployment.deployedAtUtc = '2026-11-28T12:40:00Z';
+    const res = verifyReleaseRecord(rec);
+    assert.strictEqual(res.structuralValidity, 'PASS', JSON.stringify(res.errors));
+    assert.strictEqual(res.externalEvidence.chronology, 'PROVEN_PRECEDENCE');
+  });
+
+  await t.test('26. Valid retrospective reconciliation with owner-attested precedence passes with ATTESTED_PRECEDENCE', () => {
+    const rec = makeSyntheticV11DeployedRecord();
+    const res = verifyReleaseRecord(rec);
+    assert.strictEqual(res.structuralValidity, 'PASS', JSON.stringify(res.errors));
+    assert.strictEqual(res.externalEvidence.chronology, 'ATTESTED_PRECEDENCE');
+    assert.ok(res.warnings.some((w) => w.includes('ATTESTED_PRECEDENCE')));
+  });
+
+  await t.test('27. Independently proven precedence with strict disjoint evidence windows (authEnd < deployStart) passes', () => {
+    const rec = makeSyntheticV11DeployedRecord();
+    rec.ownerAuthorization.authorizationTimeEvidence = {
+      precision: 'STRICT_EVIDENCE_BOUNDARY',
+      exactUtc: null,
+      windowStartUtc: '2026-11-29T06:40:00Z',
+      windowEndUtc: '2026-11-29T06:42:00Z',
+      startBasis: { sourceKind: 'CI_RUN', reference: 'Synthetic CI completion timestamp.' },
+      endBasis: { sourceKind: 'SERVER_LOG', reference: 'Synthetic authorization ledger log.' },
+      recordCreatedUtc: '2026-11-29T07:20:00Z',
+      reconciliationRecordedUtc: '2026-11-29T07:20:00Z',
+    };
+    rec.productionDeployment.deploymentTimeEvidence = {
+      precision: 'STRICT_EVIDENCE_BOUNDARY',
+      exactUtc: null,
+      windowStartUtc: '2026-11-29T06:45:00Z',
+      windowEndUtc: '2026-11-29T06:50:00Z',
+      startBasis: { sourceKind: 'SERVER_LOG', reference: 'Synthetic SFTP session start.' },
+      endBasis: { sourceKind: 'SERVER_LOG', reference: 'Synthetic SFTP session end.' },
+      recordCreatedUtc: '2026-11-29T07:20:00Z',
+      reconciliationRecordedUtc: '2026-11-29T07:20:00Z',
+    };
+    rec.reconciliation.chronologyClaim.claimedClassification = 'PROVEN_PRECEDENCE';
+    const res = verifyReleaseRecord(rec);
+    assert.strictEqual(res.structuralValidity, 'PASS', JSON.stringify(res.errors));
+    assert.strictEqual(res.externalEvidence.chronology, 'PROVEN_PRECEDENCE');
+  });
+
+  await t.test('28. Overlapping windows without owner attestation fail closed as INDETERMINATE', () => {
+    const rec = makeSyntheticV11DeployedRecord();
+    rec.reconciliation.chronologyClaim.attestedBy = null;
+    rec.reconciliation.chronologyClaim.attestationBasis = null;
+    const res = verifyReleaseRecord(rec);
+    assert.strictEqual(res.structuralValidity, 'FAIL');
+    assert.strictEqual(res.externalEvidence.chronology, 'INDETERMINATE');
+    assert.ok(res.errors.some((e) => e.code === 'ERR_CHRONOLOGY_INDETERMINATE'));
+  });
+
+  await t.test('29. Claiming PROVEN_PRECEDENCE on overlapping windows fails with ERR_CHRONOLOGY_OVERCLAIM', () => {
+    const rec = makeSyntheticV11DeployedRecord();
+    rec.reconciliation.chronologyClaim.claimedClassification = 'PROVEN_PRECEDENCE';
+    const res = verifyReleaseRecord(rec);
+    assert.strictEqual(res.structuralValidity, 'FAIL');
+    assert.ok(res.errors.some((e) => e.code === 'ERR_CHRONOLOGY_OVERCLAIM'));
+  });
+
+  await t.test('30. Contradictory independent chronology (authorization after deployment) fails closed even with owner attestation', () => {
+    const rec = makeSyntheticV11DeployedRecord();
+    rec.ownerAuthorization.authorizationTimeEvidence.windowStartUtc = '2026-11-29T07:10:00Z';
+    rec.ownerAuthorization.authorizationTimeEvidence.windowEndUtc = '2026-11-29T07:15:00Z';
+    const res = verifyReleaseRecord(rec);
+    assert.strictEqual(res.structuralValidity, 'FAIL');
+    assert.strictEqual(res.externalEvidence.chronology, 'CONTRADICTED');
+    assert.ok(res.errors.some((e) => e.code === 'ERR_CHRONOLOGY_CONTRADICTED'));
+  });
+
+  await t.test('31. Exact authorization timestamp after deployment timestamp fails closed', () => {
+    const rec = Object.assign(makeAcceptedRecord(), {
+      schemaVersion: 'bgde-release-record/1.1',
+      reconciliation: null,
+    });
+    rec.ownerAuthorization.authorizedAtUtc = '2026-11-28T12:45:00Z';
+    rec.productionDeployment.deployedAtUtc = '2026-11-28T12:40:00Z';
+    const res = verifyReleaseRecord(rec);
+    assert.strictEqual(res.structuralValidity, 'FAIL');
+    assert.strictEqual(res.externalEvidence.chronology, 'CONTRADICTED');
+    assert.ok(res.errors.some((e) => e.code === 'ERR_CHRONOLOGY_CONTRADICTED'));
+  });
+
+  await t.test('32. Missing owner authorization evidence fails closed', () => {
+    const rec = makeSyntheticV11DeployedRecord();
+    rec.ownerAuthorization = null;
+    const res = verifyReleaseRecord(rec);
+    assert.strictEqual(res.structuralValidity, 'FAIL');
+    assert.ok(res.errors.some((e) => e.code === 'ERR_MISSING_OWNER_AUTH'));
+  });
+
+  await t.test('33. Missing or empty endpoint evidence references fail closed', () => {
+    const rec = makeSyntheticV11DeployedRecord();
+    rec.productionDeployment.deploymentTimeEvidence.endBasis.reference = '   ';
+    const res = verifyReleaseRecord(rec);
+    assert.strictEqual(res.structuralValidity, 'FAIL');
+    assert.ok(res.errors.some((e) => e.code === 'ERR_MISSING_BOUNDARY_BASIS'));
+  });
+
+  await t.test('34. Snapshot timestamp misrepresented as exact SFTP completion time fails closed', () => {
+    const rec = makeSyntheticV11DeployedRecord();
+    rec.productionDeployment.deployedAtUtc = '2026-11-29T07:04:00Z';
+    rec.productionDeployment.deploymentTimeEvidence = {
+      precision: 'EXACT_INDEPENDENT_OBSERVATION',
+      exactUtc: '2026-11-29T07:04:00Z',
+      windowStartUtc: null,
+      windowEndUtc: null,
+      startBasis: { sourceKind: 'LOCAL_SNAPSHOT_FILE_WRITTEN', reference: 'Synthetic snapshot file timestamp.' },
+      endBasis: null,
+      recordCreatedUtc: '2026-11-29T07:20:00Z',
+      reconciliationRecordedUtc: '2026-11-29T07:20:00Z',
+    };
+    const res = verifyReleaseRecord(rec);
+    assert.strictEqual(res.structuralValidity, 'FAIL');
+    assert.ok(res.errors.some((e) => e.code === 'ERR_SNAPSHOT_AS_UPLOAD_TIME'));
+  });
+
+  await t.test('35. Snapshot-derived authorization boundary misrepresented as STRICT_EVIDENCE_BOUNDARY fails closed', () => {
+    const rec = makeSyntheticV11DeployedRecord();
+    rec.ownerAuthorization.authorizationTimeEvidence.precision = 'STRICT_EVIDENCE_BOUNDARY';
+    const res = verifyReleaseRecord(rec);
+    assert.strictEqual(res.structuralValidity, 'FAIL');
+    assert.ok(res.errors.some((e) => e.code === 'ERR_CONSERVATIVE_SNAPSHOT_BOUNDARY'));
+  });
+
+  await t.test('36. Inconsistent record-creation and reconciliation timestamps fail closed', () => {
+    const rec = makeSyntheticV11DeployedRecord();
+    rec.ownerAuthorization.authorizationTimeEvidence.recordCreatedUtc = '2026-11-29T07:25:00Z';
+    rec.ownerAuthorization.authorizationTimeEvidence.reconciliationRecordedUtc = '2026-11-29T07:20:00Z';
+    const res = verifyReleaseRecord(rec);
+    assert.strictEqual(res.structuralValidity, 'FAIL');
+    assert.ok(res.errors.some((e) => e.code === 'ERR_RECONCILIATION_TIME_CONSISTENCY'));
+  });
+
+  await t.test('37. Retrospective AUTHORIZED lifecycle entry falsely marked contemporaneous fails closed', () => {
+    const rec = makeSyntheticV11DeployedRecord();
+    const authEntry = rec.stateHistory.find((e) => e.state === 'AUTHORIZED');
+    authEntry.isRetrospectiveRecord = false;
+    const res = verifyReleaseRecord(rec);
+    assert.strictEqual(res.structuralValidity, 'FAIL');
+    assert.ok(res.errors.some((e) => e.code === 'ERR_RETROSPECTIVE_MISLABELING'));
+  });
+
+  await t.test('38. Retrospectively reconciled release cannot receive clean RELEASE_ACCEPTED (only RELEASE_ACCEPTED_WITH_LIMITATIONS)', () => {
+    const rec = makeSyntheticV11DeployedRecord();
+    rec.lifecycleState = 'RELEASE_ACCEPTED';
+    rec.stateHistory.push({
+      state: 'RELEASE_ACCEPTED',
+      timestampUtc: '2026-11-29T07:30:00Z',
+      actor: 'Frank Duru',
+    });
+    rec.postDeploymentVerification = {
+      verificationScope: 'FOCUSED_T1',
+      canonicalRedirectsVerified: true,
+      privacyZeroStorageVerified: true,
+      legalPagesVerified: true,
+      consoleErrors: 0,
+      verifiedAtUtc: '2026-11-29T07:28:00Z',
+    };
+    rec.finalDisposition = 'RELEASE_ACCEPTED';
+    const resClean = verifyReleaseRecord(rec);
+    assert.strictEqual(resClean.structuralValidity, 'FAIL');
+    assert.ok(resClean.errors.some((e) => e.code === 'ERR_RECONCILED_CLEAN_ACCEPTANCE_FORBIDDEN'));
+
+    rec.lifecycleState = 'RELEASE_ACCEPTED_WITH_LIMITATIONS';
+    rec.stateHistory[rec.stateHistory.length - 1].state = 'RELEASE_ACCEPTED_WITH_LIMITATIONS';
+    rec.finalDisposition = 'RELEASE_ACCEPTED_WITH_LIMITATIONS';
+    const resLim = verifyReleaseRecord(rec);
+    assert.strictEqual(resLim.structuralValidity, 'PASS', JSON.stringify(resLim.errors));
+  });
+
+  await t.test('39. Public-safe disclosure violations inside v1.1 reconciliation/basis fields fail closed', () => {
+    const rec = makeSyntheticV11DeployedRecord();
+    rec.reconciliation.authorizationEvidenceRef = 'Stored at C:\\BridGenta-Backups\\private\\auth.txt';
+    const res = verifyReleaseRecord(rec);
+    assert.strictEqual(res.structuralValidity, 'FAIL');
+    assert.ok(res.errors.some((e) => e.code === 'ERR_PUBLIC_DISCLOSURE'));
+  });
+
+  await t.test('40. Unsupported schema version and v1.1 fields inside v1.0 record both fail closed', () => {
+    const recBadVer = Object.assign(makeDraftRecord(), { schemaVersion: 'bgde-release-record/2.0' });
+    const resVer = verifyReleaseRecord(recBadVer);
+    assert.strictEqual(resVer.structuralValidity, 'FAIL');
+    assert.ok(resVer.errors.some((e) => e.code === 'ERR_SCHEMA_VERSION'));
+
+    const recV10WithV11Field = makeDraftRecord();
+    recV10WithV11Field.reconciliation = null;
+    const resMix = verifyReleaseRecord(recV10WithV11Field);
+    assert.strictEqual(resMix.structuralValidity, 'FAIL');
+    assert.ok(resMix.errors.some((e) => e.code === 'ERR_UNKNOWN_PROPERTY'));
+  });
+
+  await t.test('41. Prospective pre-upload authorization gate enforces AUTHORIZED state, manifest match, and rejects reconciliation', () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bgde-preupload-'));
+    try {
+      const fakeManifestObj = {
+        packageSummary: {
+          packageRootSha256: 'c'.repeat(64),
+        },
+      };
+      const manifestPath = path.join(tmpDir, 'production-artifact-manifest.json');
+      const rawManifest = JSON.stringify(fakeManifestObj, null, 2);
+      fs.writeFileSync(manifestPath, rawManifest, 'utf8');
+      const actualManifestSha = crypto.createHash('sha256').update(rawManifest).digest('hex');
+
+      const validAuth = Object.assign(makeAuthorizedRecord(), { schemaVersion: 'bgde-release-record/1.1', reconciliation: null });
+      validAuth.productionArtifact.manifestSha256 = actualManifestSha;
+      validAuth.productionArtifact.packageRootSha256 = 'c'.repeat(64);
+      validAuth.ownerAuthorization.approvedPackageRootSha256 = 'c'.repeat(64);
+
+      const resPass = verifyReleaseRecord(validAuth, { manifestPath, requirePreUploadGate: true });
+      assert.strictEqual(resPass.structuralValidity, 'PASS', JSON.stringify(resPass.errors));
+      assert.strictEqual(resPass.externalEvidence.manifestCheck, 'VERIFIED');
+
+      // Retrospective reconciliation must NOT satisfy prospective pre-upload gate
+      const recRetro = makeSyntheticV11DeployedRecord();
+      const resRetro = verifyReleaseRecord(recRetro, { manifestPath, requirePreUploadGate: true });
+      assert.strictEqual(resRetro.structuralValidity, 'FAIL');
+      assert.ok(resRetro.errors.some((e) => e.code === 'ERR_PRE_UPLOAD_GATE'));
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+});

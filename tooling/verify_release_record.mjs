@@ -22,10 +22,39 @@ import { fileURLToPath } from 'node:url';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const SCHEMA_PATH = path.resolve(__dirname, '..', 'stewardship', 'releases', 'schema', 'release-record.v1.json');
-const RELEASE_RECORD_SCHEMA = JSON.parse(fs.readFileSync(SCHEMA_PATH, 'utf8'));
+const SCHEMA_V1_PATH = path.resolve(__dirname, '..', 'stewardship', 'releases', 'schema', 'release-record.v1.json');
+const SCHEMA_V1_1_PATH = path.resolve(__dirname, '..', 'stewardship', 'releases', 'schema', 'release-record.v1.1.json');
+const RELEASE_RECORD_SCHEMA_V1 = JSON.parse(fs.readFileSync(SCHEMA_V1_PATH, 'utf8'));
+const RELEASE_RECORD_SCHEMA_V1_1 = JSON.parse(fs.readFileSync(SCHEMA_V1_1_PATH, 'utf8'));
 
 export const EXPECTED_SCHEMA_VERSION = 'bgde-release-record/1.0';
+export const SUPPORTED_SCHEMA_VERSIONS = new Set([
+  'bgde-release-record/1.0',
+  'bgde-release-record/1.1',
+]);
+
+const VALID_TIMESTAMP_PRECISIONS = new Set([
+  'EXACT_INDEPENDENT_OBSERVATION',
+  'EXACT_OWNER_ATTESTED',
+  'STRICT_EVIDENCE_BOUNDARY',
+  'APPROXIMATE_INFERRED_WINDOW',
+  'UNKNOWN_EXACT',
+]);
+
+const VALID_BOUNDARY_SOURCE_KINDS = new Set([
+  'GIT_COMMIT',
+  'CI_RUN',
+  'SERVER_LOG',
+  'LOCAL_SNAPSHOT_DIR_CREATED',
+  'LOCAL_SNAPSHOT_FILE_WRITTEN',
+  'PRIOR_RECORD_UTC',
+  'OWNER_ATTESTATION',
+]);
+
+const INDEPENDENT_EXACT_SOURCE_KINDS = new Set(['GIT_COMMIT', 'CI_RUN', 'SERVER_LOG']);
+const SNAPSHOT_SOURCE_KINDS = new Set(['LOCAL_SNAPSHOT_DIR_CREATED', 'LOCAL_SNAPSHOT_FILE_WRITTEN']);
+const VALID_CHRONOLOGY_CLAIMS = new Set(['PROVEN_PRECEDENCE', 'ATTESTED_PRECEDENCE']);
+const VALID_PRIOR_STATES = new Set(['DRAFT', 'VALIDATED', 'STAGING_ACCEPTED', 'AUTHORIZED']);
 
 export const LIFECYCLE_STATES = new Set([
   'DRAFT',
@@ -184,33 +213,225 @@ function scanPublicStrings(value, currentPath, findings) {
   }
 }
 
-function checkAdditionalProperties(value, schemaNode, currentPath, addError) {
-  if (!schemaNode || value === null || value === undefined) return;
+function resolveSchemaNode(schemaNode, rootSchema) {
+  if (!schemaNode || typeof schemaNode !== 'object') return schemaNode;
+  if (typeof schemaNode.$ref === 'string' && schemaNode.$ref.startsWith('#/$defs/')) {
+    const defName = schemaNode.$ref.slice('#/$defs/'.length);
+    return rootSchema?.$defs?.[defName] || schemaNode;
+  }
+  return schemaNode;
+}
+
+function checkAdditionalProperties(value, schemaNode, currentPath, addError, rootSchema = RELEASE_RECORD_SCHEMA_V1, schemaLabel = 'release-record.v1.json') {
+  const resolved = resolveSchemaNode(schemaNode, rootSchema);
+  if (!resolved || value === null || value === undefined) return;
   if (Array.isArray(value)) {
-    if (schemaNode.items) {
+    if (resolved.items) {
       value.forEach((item, idx) =>
-        checkAdditionalProperties(item, schemaNode.items, `${currentPath}[${idx}]`, addError)
+        checkAdditionalProperties(item, resolved.items, `${currentPath}[${idx}]`, addError, rootSchema, schemaLabel)
       );
     }
     return;
   }
-  if (isPlainObject(value) && isPlainObject(schemaNode.properties)) {
-    const allowedKeys = new Set(Object.keys(schemaNode.properties));
+  if (isPlainObject(value) && isPlainObject(resolved.properties)) {
+    const allowedKeys = new Set(Object.keys(resolved.properties));
     for (const [key, childVal] of Object.entries(value)) {
       const childPath = currentPath === '$' ? key : `${currentPath}.${key}`;
-      if (schemaNode.additionalProperties === false && !allowedKeys.has(key)) {
+      if (resolved.additionalProperties === false && !allowedKeys.has(key)) {
         addError(
           'ERR_UNKNOWN_PROPERTY',
           childPath,
-          `Unknown property "${key}" is forbidden by release-record.v1.json (additionalProperties: false).`
+          `Unknown property "${key}" is forbidden by ${schemaLabel} (additionalProperties: false).`
         );
         continue;
       }
       if (allowedKeys.has(key)) {
-        checkAdditionalProperties(childVal, schemaNode.properties[key], childPath, addError);
+        checkAdditionalProperties(childVal, resolved.properties[key], childPath, addError, rootSchema, schemaLabel);
       }
     }
   }
+}
+
+function parseUtcMs(ts) {
+  if (typeof ts !== 'string' || !ISO_UTC_RE.test(ts)) return null;
+  const ms = Date.parse(ts);
+  return Number.isNaN(ms) ? null : ms;
+}
+
+function validateBoundaryBasis(basis, fieldPath, addError) {
+  if (!isPlainObject(basis)) {
+    addError('ERR_MISSING_BOUNDARY_BASIS', fieldPath, `${fieldPath} must be an object with sourceKind and reference.`);
+    return null;
+  }
+  if (!VALID_BOUNDARY_SOURCE_KINDS.has(basis.sourceKind)) {
+    addError('ERR_INVALID_BOUNDARY_BASIS', `${fieldPath}.sourceKind`, `Invalid boundary sourceKind "${basis.sourceKind}".`);
+  }
+  if (typeof basis.reference !== 'string' || basis.reference.trim().length === 0) {
+    addError('ERR_MISSING_BOUNDARY_BASIS', `${fieldPath}.reference`, `${fieldPath}.reference must be a non-empty public-safe evidence reference.`);
+  }
+  return basis;
+}
+
+function validateTimestampEvidence(te, fieldPath, role, record, addError, warnings) {
+  if (!isPlainObject(te)) {
+    addError('ERR_TIMESTAMP_EVIDENCE', fieldPath, `${fieldPath} must be a valid timestampEvidence object.`);
+    return null;
+  }
+
+  const precision = te.precision;
+  if (!VALID_TIMESTAMP_PRECISIONS.has(precision)) {
+    addError('ERR_TIMESTAMP_EVIDENCE', `${fieldPath}.precision`, `Invalid timestamp precision "${precision}".`);
+    return null;
+  }
+
+  const exactMs = te.exactUtc !== null && te.exactUtc !== undefined ? parseUtcMs(te.exactUtc) : null;
+  const startMs = te.windowStartUtc !== null && te.windowStartUtc !== undefined ? parseUtcMs(te.windowStartUtc) : null;
+  const endMs = te.windowEndUtc !== null && te.windowEndUtc !== undefined ? parseUtcMs(te.windowEndUtc) : null;
+  const recordCreatedMs = parseUtcMs(te.recordCreatedUtc);
+  const reconciledMs = te.reconciliationRecordedUtc !== null && te.reconciliationRecordedUtc !== undefined
+    ? parseUtcMs(te.reconciliationRecordedUtc)
+    : null;
+
+  if (te.exactUtc !== null && te.exactUtc !== undefined && exactMs === null) {
+    addError('ERR_TIMESTAMP', `${fieldPath}.exactUtc`, 'exactUtc must be a valid ISO-8601 UTC timestamp or null.');
+  }
+  if (te.windowStartUtc !== null && te.windowStartUtc !== undefined && startMs === null) {
+    addError('ERR_TIMESTAMP', `${fieldPath}.windowStartUtc`, 'windowStartUtc must be a valid ISO-8601 UTC timestamp or null.');
+  }
+  if (te.windowEndUtc !== null && te.windowEndUtc !== undefined && endMs === null) {
+    addError('ERR_TIMESTAMP', `${fieldPath}.windowEndUtc`, 'windowEndUtc must be a valid ISO-8601 UTC timestamp or null.');
+  }
+  if (recordCreatedMs === null) {
+    addError('ERR_TIMESTAMP', `${fieldPath}.recordCreatedUtc`, 'recordCreatedUtc must be a valid ISO-8601 UTC timestamp.');
+  }
+  if (te.reconciliationRecordedUtc !== null && te.reconciliationRecordedUtc !== undefined && reconciledMs === null) {
+    addError('ERR_TIMESTAMP', `${fieldPath}.reconciliationRecordedUtc`, 'reconciliationRecordedUtc must be a valid ISO-8601 UTC timestamp or null.');
+  }
+
+  const isReconciled = isPlainObject(record.reconciliation);
+  if (isReconciled) {
+    if (reconciledMs === null) {
+      addError('ERR_RECONCILIATION_TIME_CONSISTENCY', `${fieldPath}.reconciliationRecordedUtc`, 'reconciliationRecordedUtc is required when reconciliation is active.');
+    } else if (recordCreatedMs !== null && reconciledMs < recordCreatedMs) {
+      addError('ERR_RECONCILIATION_TIME_CONSISTENCY', `${fieldPath}.reconciliationRecordedUtc`, 'reconciliationRecordedUtc must not precede recordCreatedUtc.');
+    }
+  }
+
+  let strictIndependent = false;
+
+  if (precision === 'EXACT_INDEPENDENT_OBSERVATION') {
+    if (exactMs === null) {
+      addError('ERR_FABRICATED_PRECISION', `${fieldPath}.exactUtc`, 'EXACT_INDEPENDENT_OBSERVATION requires a non-null exactUtc.');
+    }
+    if (te.windowStartUtc !== null || te.windowEndUtc !== null) {
+      addError('ERR_FABRICATED_PRECISION', fieldPath, 'EXACT_INDEPENDENT_OBSERVATION must not also specify windowStartUtc/windowEndUtc.');
+    }
+    const sb = validateBoundaryBasis(te.startBasis, `${fieldPath}.startBasis`, addError);
+    if (sb) {
+      if (role === 'deployment' && SNAPSHOT_SOURCE_KINDS.has(sb.sourceKind)) {
+        addError('ERR_SNAPSHOT_AS_UPLOAD_TIME', `${fieldPath}.startBasis.sourceKind`, 'Local snapshot timestamps cannot be classified as EXACT_INDEPENDENT_OBSERVATION for SFTP upload completion.');
+      } else if (!INDEPENDENT_EXACT_SOURCE_KINDS.has(sb.sourceKind)) {
+        addError('ERR_INVALID_BOUNDARY_BASIS', `${fieldPath}.startBasis.sourceKind`, `EXACT_INDEPENDENT_OBSERVATION requires sourceKind in GIT_COMMIT, CI_RUN, or SERVER_LOG (got "${sb.sourceKind}").`);
+      } else {
+        strictIndependent = true;
+      }
+    }
+    if (exactMs !== null && reconciledMs !== null && exactMs === reconciledMs) {
+      addError('ERR_RECORD_TIME_AS_EVENT_TIME', `${fieldPath}.exactUtc`, 'Reconciliation recording timestamp must not be substituted as exact historical event time.');
+    }
+    if (exactMs !== null && recordCreatedMs !== null && recordCreatedMs < exactMs) {
+      addError('ERR_RECONCILIATION_TIME_CONSISTENCY', `${fieldPath}.recordCreatedUtc`, 'recordCreatedUtc must not precede exactUtc.');
+    }
+  } else if (precision === 'EXACT_OWNER_ATTESTED') {
+    if (exactMs === null) {
+      addError('ERR_FABRICATED_PRECISION', `${fieldPath}.exactUtc`, 'EXACT_OWNER_ATTESTED requires a non-null exactUtc.');
+    }
+    if (te.windowStartUtc !== null || te.windowEndUtc !== null) {
+      addError('ERR_FABRICATED_PRECISION', fieldPath, 'EXACT_OWNER_ATTESTED must not also specify windowStartUtc/windowEndUtc.');
+    }
+    const sb = validateBoundaryBasis(te.startBasis, `${fieldPath}.startBasis`, addError);
+    if (sb && sb.sourceKind !== 'OWNER_ATTESTATION') {
+      addError('ERR_INVALID_BOUNDARY_BASIS', `${fieldPath}.startBasis.sourceKind`, 'EXACT_OWNER_ATTESTED requires startBasis.sourceKind="OWNER_ATTESTATION".');
+    }
+    if (exactMs !== null && recordCreatedMs !== null && recordCreatedMs < exactMs) {
+      addError('ERR_RECONCILIATION_TIME_CONSISTENCY', `${fieldPath}.recordCreatedUtc`, 'recordCreatedUtc must not precede exactUtc.');
+    }
+  } else if (precision === 'STRICT_EVIDENCE_BOUNDARY') {
+    if (te.exactUtc !== null) {
+      addError('ERR_FABRICATED_PRECISION', `${fieldPath}.exactUtc`, 'STRICT_EVIDENCE_BOUNDARY must have exactUtc=null (do not fabricate exact timestamp).');
+    }
+    if (startMs === null || endMs === null) {
+      addError('ERR_INVALID_TIME_WINDOW', fieldPath, 'STRICT_EVIDENCE_BOUNDARY requires both windowStartUtc and windowEndUtc.');
+    } else if (startMs >= endMs) {
+      addError('ERR_INVALID_TIME_WINDOW', fieldPath, 'windowStartUtc must be strictly earlier than windowEndUtc.');
+    }
+    const sb = validateBoundaryBasis(te.startBasis, `${fieldPath}.startBasis`, addError);
+    const eb = validateBoundaryBasis(te.endBasis, `${fieldPath}.endBasis`, addError);
+    if (sb && sb.sourceKind === 'OWNER_ATTESTATION') {
+      addError('ERR_INVALID_BOUNDARY_BASIS', `${fieldPath}.startBasis.sourceKind`, 'STRICT_EVIDENCE_BOUNDARY cannot rely on OWNER_ATTESTATION.');
+    }
+    if (eb && eb.sourceKind === 'OWNER_ATTESTATION') {
+      addError('ERR_INVALID_BOUNDARY_BASIS', `${fieldPath}.endBasis.sourceKind`, 'STRICT_EVIDENCE_BOUNDARY cannot rely on OWNER_ATTESTATION.');
+    }
+    // Mandatory Safeguard 1: Conservative snapshot boundary classification.
+    // Local snapshot timestamps do not independently bound when an owner made an authorization decision.
+    if (role === 'authorization' && ((sb && SNAPSHOT_SOURCE_KINDS.has(sb.sourceKind)) || (eb && SNAPSHOT_SOURCE_KINDS.has(eb.sourceKind)))) {
+      addError('ERR_CONSERVATIVE_SNAPSHOT_BOUNDARY', fieldPath, 'Local snapshot timestamps cannot establish a STRICT_EVIDENCE_BOUNDARY for owner authorization; use APPROXIMATE_INFERRED_WINDOW.');
+    } else if (
+      startMs !== null &&
+      endMs !== null &&
+      startMs < endMs &&
+      sb &&
+      eb &&
+      sb.sourceKind !== 'OWNER_ATTESTATION' &&
+      eb.sourceKind !== 'OWNER_ATTESTATION'
+    ) {
+      strictIndependent = true;
+    }
+    if (startMs !== null && recordCreatedMs !== null && recordCreatedMs < startMs) {
+      addError('ERR_RECONCILIATION_TIME_CONSISTENCY', `${fieldPath}.recordCreatedUtc`, 'recordCreatedUtc must not precede windowStartUtc.');
+    }
+  } else if (precision === 'APPROXIMATE_INFERRED_WINDOW') {
+    if (te.exactUtc !== null) {
+      addError('ERR_FABRICATED_PRECISION', `${fieldPath}.exactUtc`, 'APPROXIMATE_INFERRED_WINDOW must have exactUtc=null.');
+    }
+    if (startMs === null || endMs === null) {
+      addError('ERR_INVALID_TIME_WINDOW', fieldPath, 'APPROXIMATE_INFERRED_WINDOW requires both windowStartUtc and windowEndUtc.');
+    } else if (startMs >= endMs) {
+      addError('ERR_INVALID_TIME_WINDOW', fieldPath, 'windowStartUtc must be strictly earlier than windowEndUtc.');
+    }
+    validateBoundaryBasis(te.startBasis, `${fieldPath}.startBasis`, addError);
+    validateBoundaryBasis(te.endBasis, `${fieldPath}.endBasis`, addError);
+    if (startMs !== null && recordCreatedMs !== null && recordCreatedMs < startMs) {
+      addError('ERR_RECONCILIATION_TIME_CONSISTENCY', `${fieldPath}.recordCreatedUtc`, 'recordCreatedUtc must not precede windowStartUtc.');
+    }
+  } else if (precision === 'UNKNOWN_EXACT') {
+    if (te.exactUtc !== null) {
+      addError('ERR_FABRICATED_PRECISION', `${fieldPath}.exactUtc`, 'UNKNOWN_EXACT must have exactUtc=null.');
+    }
+    if (te.windowStartUtc !== null) {
+      validateBoundaryBasis(te.startBasis, `${fieldPath}.startBasis`, addError);
+    }
+    if (te.windowEndUtc !== null) {
+      validateBoundaryBasis(te.endBasis, `${fieldPath}.endBasis`, addError);
+    }
+    if (startMs !== null && endMs !== null && startMs >= endMs) {
+      addError('ERR_INVALID_TIME_WINDOW', fieldPath, 'windowStartUtc must be strictly earlier than windowEndUtc.');
+    }
+    warnings.push(`${fieldPath}: exact event timestamp is UNKNOWN_EXACT.`);
+  }
+
+  const effStart = exactMs !== null ? exactMs : startMs;
+  const effEnd = exactMs !== null ? exactMs : endMs;
+  return {
+    precision,
+    exactMs,
+    startMs: effStart,
+    endMs: effEnd,
+    recordCreatedMs,
+    reconciledMs,
+    strictIndependent,
+  };
 }
 
 function readGitTree(gitDir, commitSha) {
@@ -236,6 +457,7 @@ export function verifyReleaseRecord(record, options = {}) {
     manifestPath = null,
     gitDir = null,
     allowProtected = false,
+    requirePreUploadGate = false,
   } = options;
 
   const errors = [];
@@ -261,17 +483,20 @@ export function verifyReleaseRecord(record, options = {}) {
     };
   }
 
-  // 0. Schema additionalProperties: false parity check (derived directly from release-record.v1.json)
-  checkAdditionalProperties(record, RELEASE_RECORD_SCHEMA, '$', addError);
+  // 0 & 1. Explicit schema version dispatch (v1.0 preserved byte-for-byte; v1.1 additive; unknown fails closed)
+  const isV11 = record.schemaVersion === 'bgde-release-record/1.1';
+  const activeSchema = isV11 ? RELEASE_RECORD_SCHEMA_V1_1 : RELEASE_RECORD_SCHEMA_V1;
+  const activeSchemaLabel = isV11 ? 'release-record.v1.1.json' : 'release-record.v1.json';
 
-  // 1. Core schema & version checks
-  if (record.schemaVersion !== EXPECTED_SCHEMA_VERSION) {
+  if (!SUPPORTED_SCHEMA_VERSIONS.has(record.schemaVersion)) {
     addError(
       'ERR_SCHEMA_VERSION',
       'schemaVersion',
-      `Expected schemaVersion "${EXPECTED_SCHEMA_VERSION}", got "${record.schemaVersion}".`
+      `Unsupported schemaVersion "${record.schemaVersion}". Supported versions: bgde-release-record/1.0, bgde-release-record/1.1.`
     );
   }
+
+  checkAdditionalProperties(record, activeSchema, '$', addError, activeSchema, activeSchemaLabel);
 
   if (record.recordTier !== 'PUBLIC_SAFE' && record.recordTier !== 'PROTECTED_INTERNAL') {
     addError('ERR_RECORD_TIER', 'recordTier', 'recordTier must be "PUBLIC_SAFE" or "PROTECTED_INTERNAL".');
@@ -695,8 +920,22 @@ export function verifyReleaseRecord(record, options = {}) {
       if (typeof oa.authorizedBy !== 'string' || oa.authorizedBy.trim().length === 0) {
         addError('ERR_OWNER_AUTH', 'ownerAuthorization.authorizedBy', 'authorizedBy is required.');
       }
-      if (typeof oa.authorizedAtUtc !== 'string' || !ISO_UTC_RE.test(oa.authorizedAtUtc)) {
-        addError('ERR_TIMESTAMP', 'ownerAuthorization.authorizedAtUtc', 'Must be ISO-8601 UTC timestamp.');
+      if (!isV11) {
+        if (typeof oa.authorizedAtUtc !== 'string' || !ISO_UTC_RE.test(oa.authorizedAtUtc)) {
+          addError('ERR_TIMESTAMP', 'ownerAuthorization.authorizedAtUtc', 'Must be ISO-8601 UTC timestamp.');
+        }
+      } else {
+        const isReconciled = isPlainObject(record.reconciliation);
+        if (oa.authorizedAtUtc === null) {
+          if (!isReconciled) {
+            addError('ERR_TIMESTAMP', 'ownerAuthorization.authorizedAtUtc', 'authorizedAtUtc may only be null during explicit retrospective reconciliation.');
+          }
+          if (!isPlainObject(oa.authorizationTimeEvidence)) {
+            addError('ERR_TIMESTAMP_EVIDENCE', 'ownerAuthorization.authorizationTimeEvidence', 'authorizationTimeEvidence is required when authorizedAtUtc is null.');
+          }
+        } else if (typeof oa.authorizedAtUtc !== 'string' || !ISO_UTC_RE.test(oa.authorizedAtUtc)) {
+          addError('ERR_TIMESTAMP', 'ownerAuthorization.authorizedAtUtc', 'Must be ISO-8601 UTC timestamp (or null only under explicit retrospective reconciliation).');
+        }
       }
       if (oa.decision === 'AUTHORIZED' || oa.decision === 'AUTHORIZED_WITH_OBSERVATIONS') {
         if (!SHA256_RE.test(oa.approvedPackageRootSha256 || '')) {
@@ -749,8 +988,22 @@ export function verifyReleaseRecord(record, options = {}) {
       if (typeof pd.missingOrUnexpectedFiles !== 'number' || pd.missingOrUnexpectedFiles !== 0) {
         addError('ERR_DEPLOYMENT_EVIDENCE', 'productionDeployment.missingOrUnexpectedFiles', 'Must have 0 missing or unexpected files.');
       }
-      if (typeof pd.deployedAtUtc !== 'string' || !ISO_UTC_RE.test(pd.deployedAtUtc)) {
-        addError('ERR_TIMESTAMP', 'productionDeployment.deployedAtUtc', 'Must be ISO-8601 UTC timestamp.');
+      if (!isV11) {
+        if (typeof pd.deployedAtUtc !== 'string' || !ISO_UTC_RE.test(pd.deployedAtUtc)) {
+          addError('ERR_TIMESTAMP', 'productionDeployment.deployedAtUtc', 'Must be ISO-8601 UTC timestamp.');
+        }
+      } else {
+        const isReconciled = isPlainObject(record.reconciliation);
+        if (pd.deployedAtUtc === null) {
+          if (!isReconciled) {
+            addError('ERR_TIMESTAMP', 'productionDeployment.deployedAtUtc', 'deployedAtUtc may only be null during explicit retrospective reconciliation.');
+          }
+          if (!isPlainObject(pd.deploymentTimeEvidence)) {
+            addError('ERR_TIMESTAMP_EVIDENCE', 'productionDeployment.deploymentTimeEvidence', 'deploymentTimeEvidence is required when deployedAtUtc is null.');
+          }
+        } else if (typeof pd.deployedAtUtc !== 'string' || !ISO_UTC_RE.test(pd.deployedAtUtc)) {
+          addError('ERR_TIMESTAMP', 'productionDeployment.deployedAtUtc', 'Must be ISO-8601 UTC timestamp (or null only under explicit retrospective reconciliation).');
+        }
       }
     }
   } else if (state === 'DRAFT' || state === 'VALIDATED' || state === 'STAGING_ACCEPTED' || state === 'AUTHORIZED') {
@@ -858,6 +1111,243 @@ export function verifyReleaseRecord(record, options = {}) {
     }
   }
 
+  // 14. v1.1 Timestamp Provenance, Chronology Engine & Retrospective Reconciliation Safeguards
+  if (isV11) {
+    const rec = record.reconciliation;
+    const hasReconciliation = rec !== null && rec !== undefined;
+    let authTime = null;
+    let deployTime = null;
+
+    if (isPlainObject(record.ownerAuthorization)) {
+      const oa = record.ownerAuthorization;
+      if (oa.authorizationTimeEvidence !== null && oa.authorizationTimeEvidence !== undefined) {
+        authTime = validateTimestampEvidence(
+          oa.authorizationTimeEvidence,
+          'ownerAuthorization.authorizationTimeEvidence',
+          'authorization',
+          record,
+          addError,
+          warnings
+        );
+        if (oa.authorizedAtUtc !== null && authTime && authTime.exactMs !== null && parseUtcMs(oa.authorizedAtUtc) !== authTime.exactMs) {
+          addError('ERR_TIMESTAMP_CONSISTENCY', 'ownerAuthorization.authorizedAtUtc', 'authorizedAtUtc disagrees with authorizationTimeEvidence.exactUtc.');
+        }
+      } else if (typeof oa.authorizedAtUtc === 'string') {
+        const ms = parseUtcMs(oa.authorizedAtUtc);
+        if (ms !== null) {
+          authTime = {
+            precision: 'EXACT_INDEPENDENT_OBSERVATION',
+            exactMs: ms,
+            startMs: ms,
+            endMs: ms,
+            recordCreatedMs: ms,
+            reconciledMs: null,
+            strictIndependent: true,
+          };
+        }
+      }
+    }
+
+    if (isPlainObject(record.productionDeployment)) {
+      const pd = record.productionDeployment;
+      if (pd.deploymentTimeEvidence !== null && pd.deploymentTimeEvidence !== undefined) {
+        deployTime = validateTimestampEvidence(
+          pd.deploymentTimeEvidence,
+          'productionDeployment.deploymentTimeEvidence',
+          'deployment',
+          record,
+          addError,
+          warnings
+        );
+        if (pd.deployedAtUtc !== null && deployTime && deployTime.exactMs !== null && parseUtcMs(pd.deployedAtUtc) !== deployTime.exactMs) {
+          addError('ERR_TIMESTAMP_CONSISTENCY', 'productionDeployment.deployedAtUtc', 'deployedAtUtc disagrees with deploymentTimeEvidence.exactUtc.');
+        }
+      } else if (typeof pd.deployedAtUtc === 'string') {
+        const ms = parseUtcMs(pd.deployedAtUtc);
+        if (ms !== null) {
+          deployTime = {
+            precision: 'EXACT_INDEPENDENT_OBSERVATION',
+            exactMs: ms,
+            startMs: ms,
+            endMs: ms,
+            recordCreatedMs: ms,
+            reconciledMs: null,
+            strictIndependent: true,
+          };
+        }
+      }
+    }
+
+    if (hasReconciliation) {
+      if (!isPlainObject(rec)) {
+        addError('ERR_RECONCILIATION', 'reconciliation', 'reconciliation must be an object or null.');
+      } else {
+        if (rec.reconciliationType !== 'RETROSPECTIVE_CHECKPOINT_RECOVERY') {
+          addError('ERR_RECONCILIATION', 'reconciliation.reconciliationType', 'reconciliationType must be RETROSPECTIVE_CHECKPOINT_RECOVERY.');
+        }
+        if (typeof rec.omittedCheckpoint !== 'string' || rec.omittedCheckpoint.trim().length === 0) {
+          addError('ERR_RECONCILIATION', 'reconciliation.omittedCheckpoint', 'omittedCheckpoint is required.');
+        }
+        if (typeof rec.reasonForOmission !== 'string' || rec.reasonForOmission.trim().length < 10) {
+          addError('ERR_RECONCILIATION', 'reconciliation.reasonForOmission', 'reasonForOmission must be at least 10 characters.');
+        }
+        if (typeof rec.reconciledBy !== 'string' || rec.reconciledBy.trim().length === 0) {
+          addError('ERR_RECONCILIATION', 'reconciliation.reconciledBy', 'reconciledBy is required.');
+        }
+        const reconciledAtMs = parseUtcMs(rec.reconciledAtUtc);
+        const createdAtMs = parseUtcMs(record.createdAtUtc);
+        if (reconciledAtMs === null) {
+          addError('ERR_TIMESTAMP', 'reconciliation.reconciledAtUtc', 'reconciledAtUtc must be a valid ISO-8601 UTC timestamp.');
+        } else if (createdAtMs !== null && reconciledAtMs < createdAtMs) {
+          addError('ERR_RECONCILIATION_TIME_CONSISTENCY', 'reconciliation.reconciledAtUtc', 'reconciledAtUtc must not precede record.createdAtUtc.');
+        }
+        if (typeof rec.authorizationEvidenceRef !== 'string' || rec.authorizationEvidenceRef.trim().length < 10) {
+          addError('ERR_RECONCILIATION', 'reconciliation.authorizationEvidenceRef', 'authorizationEvidenceRef must be at least 10 characters.');
+        }
+        if (!VALID_PRIOR_STATES.has(rec.preservedPriorRecordState)) {
+          addError('ERR_RECONCILIATION', 'reconciliation.preservedPriorRecordState', 'Invalid preservedPriorRecordState.');
+        }
+        if (rec.bypassGuardAcknowledged !== true) {
+          addError('ERR_RECONCILIATION', 'reconciliation.bypassGuardAcknowledged', 'bypassGuardAcknowledged must be true.');
+        }
+        if (!isPlainObject(rec.chronologyClaim)) {
+          addError('ERR_RECONCILIATION', 'reconciliation.chronologyClaim', 'chronologyClaim object is required.');
+        } else {
+          if (!VALID_CHRONOLOGY_CLAIMS.has(rec.chronologyClaim.claimedClassification)) {
+            addError('ERR_RECONCILIATION', 'reconciliation.chronologyClaim.claimedClassification', 'Invalid claimedClassification.');
+          }
+          if (typeof rec.chronologyClaim.ownerAttestedPrecedence !== 'boolean') {
+            addError('ERR_RECONCILIATION', 'reconciliation.chronologyClaim.ownerAttestedPrecedence', 'ownerAttestedPrecedence must be boolean.');
+          }
+        }
+
+        // Retrospective lifecycle entry labeling check
+        if (Array.isArray(record.stateHistory)) {
+          const authEntries = record.stateHistory.filter((e) => e && e.state === 'AUTHORIZED');
+          if (
+            rec.omittedCheckpoint === 'P3A_OWNER_AUTHORIZATION_RECORD' &&
+            authEntries.some((e) => e.isRetrospectiveRecord !== true)
+          ) {
+            addError(
+              'ERR_RETROSPECTIVE_MISLABELING',
+              'stateHistory',
+              'Retrospective AUTHORIZED stateHistory entry must declare isRetrospectiveRecord=true when P3A_OWNER_AUTHORIZATION_RECORD was omitted.'
+            );
+          }
+        }
+
+        // Mandatory residual risk disclosure for retrospective reconciliation
+        const hasReconRisk =
+          Array.isArray(record.residualRisksAndLimitations) &&
+          record.residualRisksAndLimitations.some(
+            (r) => typeof r === 'string' && /retrospective|reconcil|omitted|p3a|attested/i.test(r)
+          );
+        if (!hasReconRisk) {
+          addError(
+            'ERR_RECONCILIATION_RESIDUAL_RISK',
+            'residualRisksAndLimitations',
+            'Retrospectively reconciled releases must document the omitted checkpoint / retrospective reconciliation in residualRisksAndLimitations.'
+          );
+        }
+
+        // Anti-bypass final disposition restriction: clean RELEASE_ACCEPTED forbidden
+        if (state === 'RELEASE_ACCEPTED' || record.finalDisposition === 'RELEASE_ACCEPTED') {
+          addError(
+            'ERR_RECONCILED_CLEAN_ACCEPTANCE_FORBIDDEN',
+            'finalDisposition',
+            'Retrospectively reconciled releases cannot receive clean RELEASE_ACCEPTED; use RELEASE_ACCEPTED_WITH_LIMITATIONS.'
+          );
+        }
+      }
+    }
+
+    // Chronology computation whenever both authorization and deployment are present
+    if (authTime && deployTime) {
+      let computedChronology = 'INDETERMINATE';
+      const cc = isPlainObject(rec?.chronologyClaim) ? rec.chronologyClaim : null;
+
+      const contradictedByOrder =
+        (authTime.startMs !== null && deployTime.endMs !== null && authTime.startMs > deployTime.endMs) ||
+        (authTime.exactMs !== null && deployTime.exactMs !== null && authTime.exactMs > deployTime.exactMs) ||
+        (cc && cc.ownerAttestedPrecedence === false);
+
+      const strictlyProven =
+        !contradictedByOrder &&
+        authTime.strictIndependent === true &&
+        deployTime.strictIndependent === true &&
+        authTime.endMs !== null &&
+        deployTime.startMs !== null &&
+        authTime.endMs < deployTime.startMs;
+
+      if (contradictedByOrder) {
+        computedChronology = 'CONTRADICTED';
+        addError(
+          'ERR_CHRONOLOGY_CONTRADICTED',
+          'reconciliation.chronologyClaim',
+          'Independent timestamp evidence or explicit attestation contradicts authorization preceding deployment.'
+        );
+      } else if (strictlyProven) {
+        computedChronology = 'PROVEN_PRECEDENCE';
+      } else if (
+        hasReconciliation &&
+        cc &&
+        cc.ownerAttestedPrecedence === true &&
+        typeof cc.attestedBy === 'string' &&
+        cc.attestedBy.trim().length > 0 &&
+        typeof cc.attestationBasis === 'string' &&
+        cc.attestationBasis.trim().length > 0 &&
+        typeof rec.authorizationEvidenceRef === 'string' &&
+        rec.authorizationEvidenceRef.trim().length >= 10
+      ) {
+        computedChronology = 'ATTESTED_PRECEDENCE';
+        warnings.push(
+          'Chronology classified as ATTESTED_PRECEDENCE (not independently proven by disjoint machine timestamps); final disposition restricted to RELEASE_ACCEPTED_WITH_LIMITATIONS.'
+        );
+        if (cc.claimedClassification === 'PROVEN_PRECEDENCE') {
+          addError(
+            'ERR_CHRONOLOGY_OVERCLAIM',
+            'reconciliation.chronologyClaim.claimedClassification',
+            'Record claims PROVEN_PRECEDENCE, but available evidence only supports ATTESTED_PRECEDENCE.'
+          );
+        }
+      } else {
+        computedChronology = 'INDETERMINATE';
+        addError(
+          'ERR_CHRONOLOGY_INDETERMINATE',
+          'ownerAuthorization',
+          'Event chronology is INDETERMINATE: neither strictly disjoint independent evidence (authEnd < deployStart) nor valid retrospective owner attestation is present.'
+        );
+      }
+
+      externalEvidence.chronology = computedChronology;
+    }
+  }
+
+  // 15. Mandatory Safeguard 3: Prospective Pre-Upload Authorization Checkpoint
+  if (requirePreUploadGate) {
+    if (state !== 'AUTHORIZED') {
+      addError(
+        'ERR_PRE_UPLOAD_GATE',
+        'lifecycleState',
+        `Pre-upload authorization gate requires lifecycleState="AUTHORIZED", got "${state}".`
+      );
+    }
+    if (isV11 && record.reconciliation !== null && record.reconciliation !== undefined) {
+      addError(
+        'ERR_PRE_UPLOAD_GATE',
+        'reconciliation',
+        'Retrospective reconciliation cannot satisfy the prospective pre-upload authorization gate.'
+      );
+    }
+    if (!manifestPath || externalEvidence.manifestCheck !== 'VERIFIED') {
+      addError(
+        'ERR_PRE_UPLOAD_GATE',
+        'productionArtifact',
+        'Pre-upload authorization gate requires --manifest cross-verification with manifestCheck=VERIFIED.'
+      );
+    }
+  }
+
   return {
     structuralValidity: errors.length === 0 ? 'PASS' : 'FAIL',
     externalEvidence,
@@ -872,6 +1362,7 @@ function parseCliArgs(argv) {
     manifestPath: null,
     gitDir: null,
     allowProtected: false,
+    requirePreUploadGate: false,
     json: false,
   };
   for (let i = 2; i < argv.length; i++) {
@@ -882,6 +1373,8 @@ function parseCliArgs(argv) {
       opts.gitDir = path.resolve(argv[++i]);
     } else if (arg === '--allow-protected') {
       opts.allowProtected = true;
+    } else if (arg === '--pre-upload-gate') {
+      opts.requirePreUploadGate = true;
     } else if (arg === '--json') {
       opts.json = true;
     } else if (!arg.startsWith('-') && !opts.recordPath) {
@@ -901,7 +1394,7 @@ if (isMainModule) {
     const opts = parseCliArgs(process.argv);
     if (!opts.recordPath) {
       console.error(
-        'Usage: node tooling/verify_release_record.mjs <release-record.json> [--manifest <path>] [--git-dir <dir>] [--allow-protected] [--json]'
+        'Usage: node tooling/verify_release_record.mjs <release-record.json> [--manifest <path>] [--git-dir <dir>] [--allow-protected] [--pre-upload-gate] [--json]'
       );
       process.exit(2);
     }
@@ -911,6 +1404,7 @@ if (isMainModule) {
       manifestPath: opts.manifestPath,
       gitDir: opts.gitDir,
       allowProtected: opts.allowProtected,
+      requirePreUploadGate: opts.requirePreUploadGate,
     });
 
     if (opts.json) {
