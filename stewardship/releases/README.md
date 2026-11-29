@@ -107,4 +107,21 @@ Optional local cross-check flags (never modifies files or calls external network
 - `--manifest <path>` — verify `productionArtifact.packageRootSha256` and `manifestSha256` against a local `production-artifact-manifest.json`.
 - `--git-dir <path>` — verify `featureTreeSha` and `mainTreeSha` against local Git objects when available.
 - `--allow-protected` — allow validating a local `PROTECTED_INTERNAL` record outside public Git.
-- `--json` — emit machine-readable JSON verdict separating `structuralValidity` from `externalEvidence` (`VERIFIED` vs. `UNVERIFIED` vs. `MISMATCH`).
+- `--pre-upload-gate` — enforce the mandatory prospective pre-upload authorization checkpoint (`lifecycleState === "AUTHORIZED"`, `--manifest` with `manifestCheck === "VERIFIED"`, `--git-dir` with `gitTreeCheck === "VERIFIED"`, matching source commit, explicit `ownerAuthorization`, and `reconciliation === null`).
+- `--json` — emit machine-readable JSON verdict separating `structuralValidity` from `externalEvidence` (`VERIFIED` vs. `UNVERIFIED` vs. `MISMATCH`, plus `chronology` for v1.1).
+
+---
+
+## 7. `bgde-release-record/1.1` — Retrospective Evidence & Pre-Upload Gate (`BGDE-OPS-002`)
+
+`stewardship/releases/schema/release-record.v1.1.json` is a backward-compatible additive extension alongside the frozen `bgde-release-record/1.0` schema (`release-record.v1.json` remains unchanged):
+
+- **Explicit version dispatch:** `verify_release_record.mjs` validates `bgde-release-record/1.0` strictly against `release-record.v1.json` and `bgde-release-record/1.1` against `release-record.v1.1.json`; unknown versions fail closed.
+- **Timestamp provenance (`$defs.timestampEvidence`):** Distinguishes `EXACT_INDEPENDENT_OBSERVATION`, `EXACT_OWNER_ATTESTED`, `STRICT_EVIDENCE_BOUNDARY`, `APPROXIMATE_INFERRED_WINDOW`, and `UNKNOWN_EXACT`, separating event times from `recordCreatedUtc` and `reconciliationRecordedUtc`. Local snapshot timestamps (`LOCAL_SNAPSHOT_DIR_CREATED` / `LOCAL_SNAPSHOT_FILE_WRITTEN`) are never accepted as exact SFTP upload completion times or as `STRICT_EVIDENCE_BOUNDARY` bounds for either authorization or deployment; they must be classified conservatively as `APPROXIMATE_INFERRED_WINDOW`.
+- **Computed chronology classification:** The validator independently computes `PROVEN_PRECEDENCE` (strictly disjoint independent evidence with `authEnd < deployStart`), `ATTESTED_PRECEDENCE` (retrospective reconciliation with explicit owner precedence attestation and no contradicting evidence), `CONTRADICTED` (fail closed), or `INDETERMINATE` (fail closed).
+- **Anti-bypass rules:** Retrospective `omittedCheckpoint` must match a supported enum value, all reconstructed `AUTHORIZED` and `DEPLOYED_PENDING_VERIFICATION` `stateHistory` entries must carry `isRetrospectiveRecord: true`, a residual risk entry disclosing the omitted checkpoint is mandatory, and final disposition is restricted to `RELEASE_ACCEPTED_WITH_LIMITATIONS` (clean `RELEASE_ACCEPTED` is rejected).
+- **Mandatory Prospective Pre-Upload Checkpoint:** Before issuing any future FileZilla production-upload instructions, operators must verify an `AUTHORIZED` release record against both the exact production manifest and local Git repository using:
+  ```bash
+  node tooling/verify_release_record.mjs <authorized-record.json> --manifest <production-artifact-manifest.json> --git-dir . --pre-upload-gate
+  ```
+  Both `--manifest` (`manifestCheck === "VERIFIED"`, matching source commit) and `--git-dir` (`gitTreeCheck === "VERIFIED"`) are mandatory; retrospective reconciliation records (`reconciliation !== null`) are rejected. *Remaining operational gap:* because FileZilla SFTP upload is a manual owner action outside repository automation, this gate is enforced procedurally by running `--pre-upload-gate` before issuing upload instructions rather than by an automated SFTP wrapper.
