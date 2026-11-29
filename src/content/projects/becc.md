@@ -1,9 +1,9 @@
 ---
 title: "BECC v2"
-subtitle: "Technische Prüfungen, sichere Datenverarbeitung und Cloud-Infrastruktur"
-description: "BECC v2 prüft technische Nachweise und bewertet Ergebnisse anhand festgelegter Regeln. Der Backend-Dienst speichert Entscheidungen und Prüfergebnisse in PostgreSQL. Verschlüsselte Verbindungen und begrenzte Zugriffsrechte schützen die Daten. Die Cloud-Infrastruktur unterstützt einen zuverlässigen Betrieb innerhalb der EU."
-seoTitle: "BECC v2 – Technische Prüfungen und sichere Cloud-Architektur"
-seoDescription: "BECC v2 im Praxisbericht: Prüfregeln, PostgreSQL, sichere Verbindungen und Cloud-Betrieb. Was umgesetzt und getestet wurde – und was noch offen ist."
+subtitle: "Technische Laufzeit- und Prüfumgebung der BridGenta Engineering Communication Constitution (BECC)"
+description: "BECC v2 ist die technische Laufzeit- und Prüfumgebung der BridGenta Engineering Communication Constitution (BECC). Das System prüft technische Nachweise anhand festgelegter Regeln und speichert Prüfergebnisse in PostgreSQL. Verschlüsselte Verbindungen und begrenzte Zugriffsrechte schützen die Daten innerhalb einer EU-Cloud-Umgebung."
+seoTitle: "BECC v2 – Technische Laufzeit- und Prüfumgebung (BECC)"
+seoDescription: "BECC v2 ist die technische Umsetzung der BridGenta Engineering Communication Constitution (BECC): Prüfregeln, PostgreSQL, TLS und Cloud-Betrieb im Praxisbericht."
 schemaType: "SoftwareApplication"
 sidebar:
   category: "Backend-Entwicklung / Cloud-Infrastruktur"
@@ -26,9 +26,15 @@ sidebar:
 
 ## Kurzfassung
 
-BECC v2 (*BridGenta Evidence & Constitutional Check*) ist ein regelbasiertes Prüfsystem. Es bewertet technische Nachweise und Ergebnisse anhand festgelegter Regeln und Anforderungen. Die Entscheidungen und Prüfergebnisse werden gespeichert, damit sie später nachvollzogen werden können.
+**BECC v2 — Technische Laufzeit- und Prüfumgebung**
 
-Im Mittelpunkt steht ein Backend-Dienst. Er verarbeitet Prüfungen und nutzt eine PostgreSQL-Datenbank. Für den Betrieb wurde eine Managed-Cloud-Umgebung innerhalb der EU eingerichtet. Dabei waren drei Fragen besonders wichtig: Bleiben die Daten erhalten? Sind die Verbindungen geschützt? Haben Anwendungen nur die Rechte, die sie benötigen?
+BECC steht für *BridGenta Engineering Communication Constitution*. BECC v2 ist die technische Umsetzung dieses Regelwerks.
+
+Das System prüft technische Nachweise und Ergebnisse anhand festgelegter Regeln. Es unterstützt die Prüfung von Inhalten, bewertet Anforderungen für die Veröffentlichung und dokumentiert Entscheidungen in einem Prüfprotokoll.
+
+BECC v2 trifft keine endgültige Entscheidung über eine Veröffentlichung. Diese Verantwortung bleibt bei den zuständigen Personen und Freigabeprozessen.
+
+Für den Betrieb wurde eine Laufzeitumgebung mit einer PostgreSQL-Datenbank in einer Managed-Cloud-Umgebung innerhalb der EU eingerichtet. Der öffentlich erreichbare Backend-Dienst stellt technische Status- und Diagnoseschnittstellen bereit, jedoch keine öffentliche API zur Dokumentenprüfung. Dabei waren drei Fragen besonders wichtig: Bleiben die Daten erhalten? Sind die Verbindungen geschützt? Haben Anwendungen nur die Rechte, die sie benötigen?
 
 Für BECC wurde auch eine **Operations Console** entworfen. Sie zeigt, wie sich der Zustand des Dienstes und wichtige Prüfungen darstellen lassen. **Die bisher gezeigte Konsole ist ein Designkonzept.** Ihre Ansichten und Beispielwerte sind kein Nachweis für eine bereits laufende Bedienoberfläche.
 
@@ -38,7 +44,7 @@ Automatisierte Tests prüfen Teile der Anwendung. Zusätzlich wurde ein logische
 
 Softwareprojekte müssen wichtige Entscheidungen häufig mit Nachweisen begründen. Besonders bei KI-gestützter Entwicklung darf ein überzeugend formulierter Text nicht mit einem geprüften Ergebnis verwechselt werden.
 
-BECC soll technische Ergebnisse mit festgelegten Anforderungen vergleichen und wichtige Entscheidungen dokumentieren. Dabei bedeutet *Constitutional Check*, dass bestimmte Regeln für die Bewertung gelten. Welche konkreten Prüfregeln die aktuelle Version ausführt, muss in der technischen Dokumentation belegt werden.
+Die *BridGenta Engineering Communication Constitution (BECC)* legt verbindliche Regeln für nachvollziehbare und belegte technische Dokumentation fest. BECC v2 setzt diese Anforderungen technisch um, vergleicht Ergebnisse mit festgelegten Regeln und dokumentiert Prüfvorgänge im Protokoll. Welche konkreten Prüfregeln die aktuelle Version ausführt, ist in der technischen Dokumentation festgehalten.
 
 Die Prüfungen können nur zuverlässig genutzt werden, wenn auch ihre technische Grundlage funktioniert. Deshalb wurde die bisherige Entwicklungsumgebung für einen dauerhaften Betrieb überarbeitet.
 
@@ -54,7 +60,7 @@ Die Prüfungen können nur zuverlässig genutzt werden, wenn auch ihre technisch
 
 Für BECC v2 wurde eine Managed-Cloud-Lösung innerhalb der EU gewählt. Sie reduziert den Aufwand, der beim eigenen Betrieb von Servern und Datenbanken entstehen würde. Die Lösung nutzt einen Cloud-Anbieter. Das vereinfacht die Verwaltung, schafft aber auch eine Abhängigkeit von diesem Anbieter.
 
-- **Backend-Dienst:** Führt die Anwendung aus und stellt technische Schnittstellen bereit.
+- **Backend-Dienst:** Führt die Laufzeitumgebung aus und stellt technische Status- und Diagnoseschnittstellen bereit.
 - **PostgreSQL:** Speichert Prüfergebnisse und andere benötigte Datensätze dauerhaft.
 - **TLS:** Verschlüsselt Verbindungen. Die Anwendung soll auch die Identität des Datenbankservers über ein gültiges Zertifikat prüfen.
 - **Zustandsprüfungen:** Schnittstellen liefern Informationen über den Dienst und seine Bereitschaft für Anfragen.
@@ -82,7 +88,7 @@ Die BECC-Konfiguration sieht eine strenge Zertifikatsprüfung vor. Der Parameter
 
 ## Betrieb und Diagnose
 
-BECC v2 wurde für einen dauerhaft aktiven Betrieb konfiguriert. Das soll Kaltstarts nach längerer Inaktivität vermeiden. Wartung, Neustarts oder neue Versionen können trotzdem zu Unterbrechungen führen.
+Für BECC v2 ist ein dauerhaft aktiver Betrieb vorgesehen, um Kaltstarts nach längerer Inaktivität zu vermeiden. Ob der Dienst durchgängig ohne Ruhemodus läuft, hängt vom jeweils aktiven Tarif der Cloud-Umgebung ab; der abschließende Nachweis zum dauerhaften Tarifstatus wird gesondert dokumentiert. Wartung, Neustarts oder neue Versionen können zudem jederzeit zu Unterbrechungen führen.
 
 Unter `becc.bridgenta.de` stellt der Dienst technische Schnittstellen bereit. Dazu gehören `/health`, `/ready` und `/version`.
 
