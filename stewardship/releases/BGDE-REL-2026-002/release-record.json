@@ -1,0 +1,208 @@
+{
+  "schemaVersion": "bgde-release-record/1.1",
+  "recordTier": "PUBLIC_SAFE",
+  "releaseId": "BGDE-REL-2026-002",
+  "riskTier": "T1_EDITORIAL",
+  "releaseScope": "ORDINARY_ASTRO_WEBSITE",
+  "lifecycleState": "RELEASE_ACCEPTED_WITH_LIMITATIONS",
+  "stateHistory": [
+    {
+      "state": "DRAFT",
+      "timestampUtc": "2026-11-29T05:44:30Z",
+      "actor": "Antigravity (Release Engineering)",
+      "note": "Initialized BGDE-REL-2026-002 draft for BGDE-BECC-IDENTITY-001 canonical BECC identity correction (PR #369)."
+    },
+    {
+      "state": "VALIDATED",
+      "timestampUtc": "2026-11-29T05:45:00Z",
+      "actor": "Antigravity (Release Engineering)",
+      "note": "PR #369 squash-merged to main (1758f0032c009f5def6e0b13896880f37405fb78) with exact Git tree equivalence (c5d0e81261d45b26806117df0f07c0e16f2cff8e). All required CI/PRAG gates passed and local STRATO staging artifact verified (--verify-only PASS). Staging upload, acceptance, owner production authorization, and deployment remain pending."
+    },
+    {
+      "state": "STAGING_ACCEPTED",
+      "timestampUtc": "2026-11-29T06:23:03Z",
+      "actor": "Frank Duru (Owner)",
+      "note": "Owner explicitly confirmed STAGING_ACCEPTED after visual review of https://bridgenta.com/project-becc/, /project-bridgenta/, and /projects/, bound to commit 1758f0032c009f5def6e0b13896880f37405fb78 and verified staging package-root SHA-256 41aa3b273450bad30ca5d7205e10d2f8be4afb3b90d25a43d20bf33131c61368 (111/111 snapshot match, Basic Auth HTTP 401 preserved). Recording timestamp reflects receipt of owner confirmation; no production authorization granted."
+    },
+    {
+      "state": "AUTHORIZED",
+      "timestampUtc": "2026-11-29T14:47:00Z",
+      "actor": "Frank Duru (Owner)",
+      "note": "Retrospective recovery of omitted P3A authorization checkpoint. Owner attests AUTHORIZED_WITH_OBSERVATIONS was granted after P2 readiness verification and before manual FileZilla upload, bound to commit 1758f0032c009f5def6e0b13896880f37405fb78 and production package-root SHA-256 e2cc13481eff01864e01ff00187bd1d0123679dbdcdeb225d99c8934f38e1800. Exact historical authorization time is unknown (authorizedAtUtc=null); timestampUtc reflects retrospective reconciliation recording time.",
+      "isRetrospectiveRecord": true
+    },
+    {
+      "state": "DEPLOYED_PENDING_VERIFICATION",
+      "timestampUtc": "2026-11-29T14:47:00Z",
+      "actor": "Frank Duru (Owner)",
+      "note": "Retrospective recovery of omitted contemporaneous pre-verification deployment record. Owner executed manual chrooted SFTP upload via FileZilla to /bga/production_de; post-deployment snapshot independently matched 115/115 files (7,614,125 bytes, root e2cc13481eff01864e01ff00187bd1d0123679dbdcdeb225d99c8934f38e1800). Exact SFTP upload completion time is unknown (deployedAtUtc=null); timestampUtc reflects retrospective reconciliation recording time.",
+      "isRetrospectiveRecord": true
+    },
+    {
+      "state": "RELEASE_ACCEPTED_WITH_LIMITATIONS",
+      "timestampUtc": "2026-11-29T15:04:38Z",
+      "actor": "Frank Duru (Owner)",
+      "note": "Owner explicitly granted final acceptance (BGDE-REL-2026-002-R2-D, verified decision receipt timestamp 2026-11-29T15:04:38Z) for RELEASE_ACCEPTED_WITH_LIMITATIONS following the BGDE-REL-2026-002-R2-C independent audit of candidate 1e142d8c4e53ddd58fb8e2462ce0ec0af042f96a9def2d94690697a786c81eac, incorporating P3B snapshot/HTTPS verification (~07:11Z) and R2-A live isolated Chrome 158 browser, storage, legal-page, BECC-consistency, and canonical-redirect verification (2026-11-29T14:30:45Z-14:31:08Z) with all limitations disclosed."
+    }
+  ],
+  "createdAtUtc": "2026-11-29T05:44:30Z",
+  "updatedAtUtc": "2026-11-29T15:04:38Z",
+  "source": {
+    "repository": "BGA360/bridgenta-portfolio",
+    "featureBranch": "fix/bgde-becc-identity-001-canonical-becc-identity",
+    "featureHeadSha": "973fc26fc4af962883e0db2bac1ddd68620b3e87",
+    "pullRequestNumber": 369,
+    "mainSquashSha": "1758f0032c009f5def6e0b13896880f37405fb78",
+    "featureTreeSha": "c5d0e81261d45b26806117df0f07c0e16f2cff8e",
+    "mainTreeSha": "c5d0e81261d45b26806117df0f07c0e16f2cff8e",
+    "sourceTreeEquivalent": true,
+    "reStagedAfterMerge": false
+  },
+  "governance": {
+    "applicableFrameworks": [
+      "BGCF",
+      "BECC",
+      "PRAG",
+      "M5"
+    ],
+    "requiresFormalBpgaRag": false,
+    "bpgaCertified": false,
+    "bpgaRefs": null,
+    "reviewSignOff": {
+      "author": "BGA360",
+      "approver": "Bridmation",
+      "reviewIndependence": "NON_INDEPENDENT_OWNER_APPROVED",
+      "approvedCommitSha": "973fc26fc4af962883e0db2bac1ddd68620b3e87",
+      "protectMainBypassed": false
+    }
+  },
+  "ciVerification": {
+    "deployWorkflowRunUrl": "https://github.com/BGA360/bridgenta-portfolio/actions/runs/46229906896",
+    "requiredChecks": {
+      "build": "PASS",
+      "pragValidationGate": "PASS",
+      "postgresCi": "PASS",
+      "failureRecoveryCi": "PASS"
+    },
+    "auxiliaryChecks": {
+      "m5Shadow": "PASS",
+      "m5Retain": "PASS",
+      "githubPagesDeploy": "SKIPPED"
+    }
+  },
+  "staging": {
+    "targetUrl": "https://bridgenta.com",
+    "stratoDirectory": "/bga/staging",
+    "basicAuthPreserved": true,
+    "stagingManifestSha256": "da327dee892f09ec4c4a7d2eae7b2d8274de531639cca95bb06871fa1e2d90d2",
+    "stagingPackageRootSha256": "41aa3b273450bad30ca5d7205e10d2f8be4afb3b90d25a43d20bf33131c61368",
+    "postUploadSnapshotVerified": true,
+    "acceptedBy": "Frank Duru",
+    "acceptedAtUtc": "2026-11-29T06:23:03Z"
+  },
+  "productionArtifact": {
+    "targetUrl": "https://bridgenta.de",
+    "stratoDirectory": "/bga/production_de",
+    "packagerScript": "tooling/package_strato_production.mjs",
+    "swRetirementProfile": "transition-retirement-enabled",
+    "fileCount": 115,
+    "totalBytes": 7614125,
+    "integrityProofType": "SHA256_HASH_MANIFEST",
+    "manifestSha256": "aacae4b80fd95bccdd038843b2502375ea1617777f90cc432967fe77850afd9b",
+    "packageRootSha256": "e2cc13481eff01864e01ff00187bd1d0123679dbdcdeb225d99c8934f38e1800",
+    "verifyOnlyPassed": true,
+    "cryptographicSignature": null
+  },
+  "ownerAuthorization": {
+    "decision": "AUTHORIZED_WITH_OBSERVATIONS",
+    "authorizedBy": "Frank Duru",
+    "authorizedAtUtc": null,
+    "authorizationTimeEvidence": {
+      "precision": "APPROXIMATE_INFERRED_WINDOW",
+      "exactUtc": null,
+      "windowStartUtc": "2026-11-29T06:23:03Z",
+      "windowEndUtc": "2026-11-29T07:04:36Z",
+      "startBasis": {
+        "sourceKind": "PRIOR_RECORD_UTC",
+        "reference": "BGDE-REL-2026-002 prior STAGING_ACCEPTED record timestamp (2026-11-29T06:23:03Z)"
+      },
+      "endBasis": {
+        "sourceKind": "LOCAL_SNAPSHOT_FILE_WRITTEN",
+        "reference": "ARCHIVE-BGDE-REL-2026-002 post-deploy snapshot latest file write (conservative upper bound only; not exact authorization time)"
+      },
+      "recordCreatedUtc": "2026-11-29T14:47:00Z",
+      "reconciliationRecordedUtc": "2026-11-29T14:47:00Z"
+    },
+    "approvedPackageRootSha256": "e2cc13481eff01864e01ff00187bd1d0123679dbdcdeb225d99c8934f38e1800",
+    "dnsSslEmailChangesAuthorized": false,
+    "satisfiesFormalBpgaRag": false,
+    "conditions": [
+      "Production upload strictly bound to commit 1758f0032c009f5def6e0b13896880f37405fb78 and packageRootSha256 e2cc13481eff01864e01ff00187bd1d0123679dbdcdeb225d99c8934f38e1800.",
+      "No DNS, SSL/TLS, or email configuration changes authorized.",
+      "Pre-deployment production backup verified against BGDE-REL-2026-001 baseline prior to upload."
+    ]
+  },
+  "productionDeployment": {
+    "transferMethod": "OWNER_MANUAL_SFTP_CHROOTED",
+    "deployedAtUtc": null,
+    "deploymentTimeEvidence": {
+      "precision": "APPROXIMATE_INFERRED_WINDOW",
+      "exactUtc": null,
+      "windowStartUtc": "2026-11-29T06:39:41Z",
+      "windowEndUtc": "2026-11-29T07:04:36Z",
+      "startBasis": {
+        "sourceKind": "LOCAL_SNAPSHOT_FILE_WRITTEN",
+        "reference": "ARCHIVE-BGDE-REL-2026-002 pre-deploy snapshot latest file write (matched BGDE-REL-2026-001 baseline)"
+      },
+      "endBasis": {
+        "sourceKind": "LOCAL_SNAPSHOT_FILE_WRITTEN",
+        "reference": "ARCHIVE-BGDE-REL-2026-002 post-deploy snapshot latest file write (115/115 match; local download bound only, not exact SFTP upload completion)"
+      },
+      "recordCreatedUtc": "2026-11-29T14:47:00Z",
+      "reconciliationRecordedUtc": "2026-11-29T14:47:00Z"
+    },
+    "postUploadSnapshotVerified": true,
+    "matchedFiles": 115,
+    "missingOrUnexpectedFiles": 0
+  },
+  "reconciliation": {
+    "reconciliationType": "RETROSPECTIVE_CHECKPOINT_RECOVERY",
+    "omittedCheckpoint": "P3A_AND_P3B_PRE_VERIFICATION_RECORDS",
+    "reasonForOmission": "The P3A owner authorization-record checkpoint was unintentionally omitted before the owner-executed manual FileZilla production upload, and a contemporaneous DEPLOYED_PENDING_VERIFICATION record was also not created.",
+    "reconciledBy": "Frank Duru (Owner)",
+    "reconciledAtUtc": "2026-11-29T14:47:00Z",
+    "chronologyClaim": {
+      "claimedClassification": "ATTESTED_PRECEDENCE",
+      "ownerAttestedPrecedence": true,
+      "attestedBy": "Frank Duru (Owner)",
+      "attestationBasis": "Owner explicitly attests in BGDE-REL-2026-002 R2-B owner decision (2026-11-29) that production deployment was authorized after P2 readiness verification and before performing the manual FileZilla upload; no independently verified exact timestamps exist for these events."
+    },
+    "authorizationEvidenceRef": "BGDE-REL-2026-002-R2B-OWNER-ATTESTATION (2026-11-29)",
+    "preservedPriorRecordState": "STAGING_ACCEPTED",
+    "bypassGuardAcknowledged": true
+  },
+  "postDeploymentVerification": {
+    "verificationScope": "FOCUSED_T1",
+    "canonicalRedirectsVerified": true,
+    "privacyZeroStorageVerified": true,
+    "legalPagesVerified": true,
+    "consoleErrors": 0,
+    "verifiedAtUtc": "2026-11-29T14:31:08Z"
+  },
+  "rollback": {
+    "previousReleaseId": "BGDE-REL-2026-001",
+    "previousPackageRootSha256": "bb8793fd7f429219a21c618f5f2108e83880080326294a355abb84443b2b8495",
+    "archiveReferenceId": "ARCHIVE-BGDE-REL-2026-001",
+    "preDeploySnapshotVerified": true
+  },
+  "rollbackExecution": null,
+  "residualRisksAndLimitations": [
+    "Retrospective reconciliation (BGDE-OPS-002 / bgde-release-record/1.1): The P3A owner authorization-record checkpoint and contemporaneous DEPLOYED_PENDING_VERIFICATION record were unintentionally omitted prior to manual FileZilla upload. Chronology is classified as ATTESTED_PRECEDENCE (not PROVEN_PRECEDENCE) with authorizedAtUtc=null and deployedAtUtc=null; no SFTP/server transfer logs exist.",
+    "R2-A browser verification (2026-11-29T14:30:45Z-14:31:08Z, isolated Chrome 158 on Windows) observed 0 website-originated console errors, 0 JS exceptions, and 0 failed network requests across all 9 tested pages, and 0 cookies/localStorage/sessionStorage/IndexedDB/CacheStorage/ServiceWorker storage. However, 18 raw browser Log.violation entries (2 per page) were emitted by local workstation Kaspersky HTTPS-inspection script injection (gc.kis.v2.scr.kaspersky-labs.com), confirmed absent from the deployed production artifact.",
+    "Temporal and scope boundary: R2-A browser and canonical-redirect verification proves the live website state on 2026-11-29T14:30:45Z-14:31:08Z within a single Chromium 158 profile; it does not retroactively prove browser console or storage state at the original deployment window (~06:51Z-07:11Z).",
+    "Owner-authorized non-independent PR #369 sign-off (Bridmation same-owner collaborator account); not independent third-party human review.",
+    "Legal-page verification confirms technical accessibility of /impressum/ and /datenschutz/ only; it does not constitute legal-compliance approval by IT-Recht Kanzlei or external legal counsel.",
+    "Assurance boundaries: offline validator cannot independently verify external GitHub Actions runs (ciEvidenceCheck=UNVERIFIED); PRAG PASS is automated CI validation rather than third-party certification; prospective --pre-upload-gate cannot physically prevent manual FileZilla SFTP transfers."
+  ],
+  "finalDisposition": "RELEASE_ACCEPTED_WITH_LIMITATIONS"
+}
