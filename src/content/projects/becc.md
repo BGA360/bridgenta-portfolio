@@ -2,7 +2,7 @@
 title: "BECC v2"
 subtitle: "Technische Laufzeit- und Prüfumgebung der BridGenta Engineering Communication Constitution (BECC)"
 description: "BECC v2 ist die technische Laufzeit- und Prüfumgebung der BridGenta Engineering Communication Constitution (BECC). Das System prüft technische Nachweise anhand festgelegter Regeln und speichert Prüfergebnisse in PostgreSQL. Verschlüsselte Verbindungen und begrenzte Zugriffsrechte schützen die Daten innerhalb einer EU-Cloud-Umgebung."
-seoTitle: "BECC v2 – Technische Laufzeit- und Prüfumgebung (BECC)"
+seoTitle: "BECC v2 – Technische Laufzeit- und Prüfumgebung"
 seoDescription: "BECC v2 ist die technische Umsetzung der BridGenta Engineering Communication Constitution (BECC): Prüfregeln, PostgreSQL, TLS und Cloud-Betrieb im Praxisbericht."
 schemaType: "SoftwareApplication"
 sidebar:
